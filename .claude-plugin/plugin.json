@@ -29,7 +29,7 @@
   "userConfig": {
     "OTLP_URL": {
       "title": "OTLP Endpoint URL",
-      "description": "Dash0 OTLP endpoint URL (e.g. https://ingress.us1.dash0.com)",
+      "description": "Dash0 OTLP endpoint URL (e.g. https://ingress.eu-west-1.aws.dash0.com)",
       "type": "string",
       "sensitive": false
     },

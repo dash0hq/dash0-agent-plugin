@@ -264,7 +264,7 @@ func TestSendTrace(t *testing.T) {
 	assertAttr(t, s.Attributes, "gen_ai.provider.name", "anthropic")
 }
 
-// TestSendTraceResolvesProviderFromModel exercises the Cursor runtime shape:
+// TestSendTraceResolvesProviderFromModel exercises the Grok Build runtime shape:
 // Config.Provider is empty so the provider is inferred from event["model"].
 func TestSendTraceResolvesProviderFromModel(t *testing.T) {
 	cases := []struct {
@@ -275,7 +275,7 @@ func TestSendTraceResolvesProviderFromModel(t *testing.T) {
 	}{
 		{"openai", "gpt-5", "openai", true},
 		{"anthropic-via-model", "claude-sonnet-4-5", "anthropic", true},
-		{"cursor-auto", "cursor-auto", "cursor", true},
+		{"cursor-auto", "cursor-auto", "grok-build", true},
 		{"unknown-model-no-attr", "some-weird-model", "", false},
 		{"no-model-no-attr", "", "", false},
 	}
@@ -296,7 +296,7 @@ func TestSendTraceResolvesProviderFromModel(t *testing.T) {
 			if c.model != "" {
 				event["model"] = c.model
 			}
-			cfg := Config{OTLPUrl: srv.URL, AuthToken: "t", Dataset: "d"} // Provider unset (Cursor)
+			cfg := Config{OTLPUrl: srv.URL, AuthToken: "t", Dataset: "d"} // Provider unset (Grok Build)
 			start := time.Date(2025, 6, 15, 12, 0, 0, 0, time.UTC)
 			end := start.Add(time.Second)
 			span := NewLLMSpan("aaaabbbbccccddddaaaabbbbccccdddd", "1111222233334444", "", start, end, event, false, cfg)
@@ -420,7 +420,7 @@ func TestSendTraceHarnessName(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	cfg := Config{OTLPUrl: srv.URL, HarnessName: "cursor"}
+	cfg := Config{OTLPUrl: srv.URL, HarnessName: "grok-build"}
 	ts := time.Date(2025, 6, 15, 12, 0, 0, 0, time.UTC)
 	span := NewSessionSpan("aaaabbbbccccddddaaaabbbbccccdddd", "1111222233334444", ts, map[string]any{}, cfg)
 
@@ -428,7 +428,7 @@ func TestSendTraceHarnessName(t *testing.T) {
 
 	// gen_ai.harness.name is now a span attribute, not a resource attribute.
 	assertNoAttr(t, received.ResourceSpans[0].Resource.Attributes, "gen_ai.harness.name")
-	assertAttr(t, received.ResourceSpans[0].ScopeSpans[0].Spans[0].Attributes, "gen_ai.harness.name", "cursor")
+	assertAttr(t, received.ResourceSpans[0].ScopeSpans[0].Spans[0].Attributes, "gen_ai.harness.name", "grok-build")
 }
 
 func TestSendTraceNoHarnessNameWhenUnset(t *testing.T) {

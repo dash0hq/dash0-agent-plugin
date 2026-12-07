@@ -154,7 +154,7 @@ const activityFile = "events.jsonl"
 // DASH0_PLUGIN_DATA is a documented override that every runtime resolves to,
 // with no per-runtime subdirectory under it (see harness.DataDir and
 // FEATURE_MATRIX.md), so under that setting a Copilot sessionStart reads a
-// directory holding Cursor and Codex sessions as well. pipeline.Process writes
+// directory holding Grok Build and Codex sessions as well. pipeline.Process writes
 // events.jsonl for all of them, so the activity rule alone would delete an idle
 // Codex session — costing it its trace context and the PreToolUse its
 // postToolUse looks up to time a tool span.

@@ -1,7 +1,7 @@
 {
   "name": "dash0-agent-plugin",
   "version": "0.1.35",
-  "description": "OpenTelemetry observability for GitHub Copilot CLI sessions. Emits canonical per-turn spans (tool calls, chat turns with token/cost/model usage) as OTel traces to Dash0 — the same span shape as the Claude Code and Cursor runtimes.",
+  "description": "OpenTelemetry observability for GitHub Copilot CLI sessions. Emits canonical per-turn spans (tool calls, chat turns with token/cost/model usage) as OTel traces to Dash0 — the same span shape as the Claude Code and Grok Build runtimes.",
   "author": {
     "name": "Dash0"
   },

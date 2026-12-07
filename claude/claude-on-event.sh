@@ -5,7 +5,7 @@
 set -euo pipefail
 
 # Every path below that ends in "we can't safely run the binary" exits 0, as
-# cursor, codex and copilot already do. Claude renders any other non-zero exit
+# grok-build, codex and copilot already do. Claude renders any other non-zero exit
 # as a hook error on *every* event, and none of these is something the user can
 # act on mid-session. It does not mean anything unverified runs: a failed
 # checksum still installs nothing.

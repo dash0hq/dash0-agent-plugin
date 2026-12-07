@@ -229,7 +229,7 @@ var messagePairs = []messagePair{
 	{"Write a migration to add a dataset column to the spans table.", "Added a forward migration with a backfill default of 'default' and a matching down migration; both are idempotent."},
 	{"Optimize the log parsing hot loop, it's showing up in profiles.", "Replaced the per-line regex with a prefix scan and reused the buffer; throughput improved ~3x in the benchmark."},
 	{"Add support for OTLP exemplars on histogram metrics.", "Wired exemplar attachment through the aggregator and added trace-id correlation; covered by a new round-trip test."},
-	{"Investigate why Cursor sessions aren't grouped correctly.", "Cursor reports model='default'; I rewrite it to 'cursor-auto' before export so sessions now group as expected."},
+	{"Investigate why Grok Build sessions aren't grouped correctly.", "Grok Build reports model='default'; I rewrite it to 'cursor-auto' before export so sessions now group as expected."},
 	{"Add resource detection for the working directory and git branch.", "Added a vcs.Detect call that populates repository, owner, branch, and revision attributes on every span."},
 	{"Reduce p99 query latency on the SLO catalog endpoint.", "Added a covering index and removed an N+1 query; p99 dropped from 820ms to 140ms in load tests."},
 	{"Make the error messages from the exporter more actionable.", "Errors now include the endpoint, HTTP status, and a hint about the auth token when a 401 is returned."},

@@ -38,12 +38,12 @@ PLATFORMS=(linux-amd64 linux-arm64 darwin-amd64 darwin-arm64
 # install-amp.sh rather than a bootstrap: Amp loads a native plugin and has no
 # wrapper script, so the installer is the thing that names the release assets.
 # It is parsed the same way, which is why it builds its asset name from AGENT.
-BOOTSTRAPS=(claude/claude-on-event.sh cursor/cursor-on-event.sh
+BOOTSTRAPS=(claude/claude-on-event.sh grok-build/grok-build-on-event.sh
             codex/codex-on-event.sh copilot/copilot-on-event.sh
             opencode-v2/opencode-v2-on-event.sh copilot-app/copilot-app-on-event.sh
             pi/pi-on-event.sh install-amp.sh)
 # The Windows bootstraps ask for windows assets only, and always with .exe.
-PS_BOOTSTRAPS=(cursor/cursor-on-event.ps1 codex/codex-on-event.ps1
+PS_BOOTSTRAPS=(grok-build/grok-build-on-event.ps1 codex/codex-on-event.ps1
                copilot/copilot-on-event.ps1 opencode-v2/opencode-v2-on-event.ps1
                copilot-app/copilot-app-on-event.ps1 pi/pi-on-event.ps1 install-amp.ps1)
 
@@ -145,8 +145,9 @@ fi
 # Once the pinned release ships a listed agent, its assets are checked like any
 # other's, with a warning to remove the stale entry. Failing instead would turn
 # every PR red between a release and that one-line cleanup. Never skipped under
-# --strict.
-UNRELEASED_AGENTS=(amp pi)
+# --strict. grok-build is the Cursor integration renamed on purpose: releases
+# before the rename ship cursor-on-event-*, not grok-build-on-event-*.
+UNRELEASED_AGENTS=(amp pi grok-build)
 fail=0
 predates() { # <agent> <candidate names…>
   local agent="$1" name listed
@@ -172,7 +173,7 @@ probe() {
   # ${EXE} is empty off Windows and ".exe" on it. Stripped by the parser and
   # re-applied here, so one candidate list covers every platform. It goes on the
   # END of the asset name — GoReleaser appends it after the os-arch suffix, so
-  # the published file is cursor-on-event-windows-amd64.exe.
+  # the published file is grok-build-on-event-windows-amd64.exe.
   [ "${platform#windows-}" = "$platform" ] || suffix=".exe"
   for name in "$@"; do
     asset="${name}-${platform}${suffix}"

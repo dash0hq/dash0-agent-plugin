@@ -3,7 +3,7 @@
 What a Claude Code session looks like in Dash0 once it ends. One area per runtime, because a run is
 one driver, one credential and one cost profile — `## Runtimes` in [../../setup.md](../../setup.md)
 is the table, and [../codex](../codex/README.md), [../copilot](../copilot/README.md) and
-[../cursor](../cursor/README.md) are the other three.
+[../cursor](../grok-build/README.md) are the other three.
 
 | Topic | Covers |
 | --- | --- |

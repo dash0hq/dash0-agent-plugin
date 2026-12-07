@@ -64,7 +64,7 @@ var genericUsernames = map[string]bool{
 //
 // Identity is collected regardless of CWD — `git config user.*` walks system →
 // global → local, so global config still works outside a working tree, and the
-// OS account never depends on CWD at all. This matters for Cursor: it spawns
+// OS account never depends on CWD at all. This matters for Grok Build: it spawns
 // hooks with a CWD that isn't always a git working directory, but the user's
 // identity is still the right answer.
 func Resolve() Info {

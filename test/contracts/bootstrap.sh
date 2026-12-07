@@ -21,7 +21,7 @@ unset DASH0_VERSION
 # shellcheck source=test/contracts/lib.sh
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib.sh"
 
-SCRIPTS=(claude/claude-on-event.sh cursor/cursor-on-event.sh
+SCRIPTS=(claude/claude-on-event.sh grok-build/grok-build-on-event.sh
          codex/codex-on-event.sh copilot/copilot-on-event.sh
          copilot-app/copilot-app-on-event.sh)
 
@@ -177,7 +177,7 @@ echo "PASS: all ${#SCRIPTS[@]} bootstraps refuse traversal and keep the pinned v
 echo "== The binary itself never ends a hook non-zero =="
 # The check above poisons the *shell's* environment, so it never gets as far as
 # exec'ing a real binary — which is how claude-on-event kept an os.Exit(1) that
-# cursor, codex and copilot do not have. pipeline.go already logs a failed span
+# grok-build, codex and copilot do not have. pipeline.go already logs a failed span
 # export rather than raising it; main.go was the outlier.
 bin=$(mktemp -d)/on-event
 if ! go build -o "$bin" "$REPO/cmd/claude-on-event" 2>/dev/null; then

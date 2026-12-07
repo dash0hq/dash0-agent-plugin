@@ -98,7 +98,7 @@ AMP_ARGS=(--plugin-ready-timeout 10 --stream-json --no-archive-after-execute)
 [ "${QA_AMP_EXECUTOR:-local}" = "local" ] || AMP_ARGS+=(--executor "$QA_AMP_EXECUTOR")
 
 # QA_AMP_MCP=1 registers qa/mcp-fixture twice, as qa_fixture_alpha and
-# qa_fixture_beta, the same two names the claude and cursor MCP specs use, so a
+# qa_fixture_beta, the same two names the claude and grok-build MCP specs use, so a
 # result here is comparable with theirs.
 #
 # --mcp-config MERGES with the settings file rather than replacing it, and amp

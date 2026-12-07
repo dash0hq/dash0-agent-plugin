@@ -89,8 +89,8 @@ on Linux, macOS and Windows. `.github/workflows/ci.yml` is the complete CI defin
 For live product QA, read [qa/AGENTS.md](qa/AGENTS.md) and `qa/setup.md` before
 running a spec. To test unreleased Go changes, select the driver's working-tree
 mode documented there: `QA_SWAP_BINARY=1` for Claude, `QA_CODEX_BINARY=working-tree`,
-`QA_COPILOT_BINARY=working-tree`, or `QA_CURSOR_BINARY=working-tree`. The Codex,
-Copilot and Cursor drivers build into a cache that belongs to the run, so a binary
+`QA_COPILOT_BINARY=working-tree`, or `QA_GROK_BUILD_BINARY=working-tree`. The Codex,
+Copilot and Grok Build drivers build into a cache that belongs to the run, so a binary
 you sideloaded into your normal development cache is not picked up. The Claude
 swap works the other way. It builds the working tree over the installed binary
 cache and restores it on exit, which means it temporarily replaces the binary your
@@ -242,12 +242,12 @@ attacker's own manifest.
 
 Two gaps, neither closed here:
 
-- **The Windows hooks ignore it.** `cursor-on-event.ps1`, `codex-on-event.ps1`,
+- **The Windows hooks ignore it.** `grok-build-on-event.ps1`, `codex-on-event.ps1`,
   `copilot-on-event.ps1`, `opencode-v2-on-event.ps1`, `copilot-app-on-event.ps1`, and `pi-on-event.ps1` always use
   their pinned `$Version`. Confusingly,
-  `install-cursor.ps1` and `install-codex.ps1` *do* read it, so on Windows the
+  `install-grok-build.ps1` and `install-codex.ps1` *do* read it, so on Windows the
   variable is honoured at install time and ignored at event time.
-- **The installers do not validate it.** `install-cursor.sh`,
+- **The installers do not validate it.** `install-grok-build.sh`,
   `install-codex.sh`, `install-amp.sh` and all three `.ps1` installers read
   `DASH0_VERSION` into the same download URL and filesystem path with no check.
   The bootstrap guard is the second line of defence; by the time a hook runs,
@@ -298,7 +298,7 @@ error handling, and user notifications.
 Building, sideloading, and running local changes is documented per runtime:
 
 - **Claude Code** — [claude/README.md](./claude/README.md)
-- **Cursor** — [cursor/README.md](./cursor/README.md)
+- **Grok Build (formerly Cursor)** — [grok-build/README.md](./grok-build/README.md)
 - **OpenAI Codex** — [codex/README.md](./codex/README.md)
 - **OpenCode V2** — [opencode-v2/README.md](./opencode-v2/README.md)
 - **GitHub Copilot CLI** — [copilot/README.md](./copilot/README.md)
@@ -353,16 +353,16 @@ dropped entirely, and `process.working_directory` is home-dir-redacted to `~`.
 
 | Key | Value |
 |---|---|
-| `service.name` | Agent name: `claude-code` / `cursor` / `codex` / `github-copilot-cli` / `amp` / `pi`, or the `agent_name` override |
+| `service.name` | Agent name: `claude-code` / `grok-build` / `codex` / `github-copilot-cli` / `amp` / `pi`, or the `agent_name` override |
 | `service.version` | Plugin version (`dev` in source runs) |
 
 ### On every span
 
 | Key | Value / Example | Notes |
 |---|---|---|
-| `gen_ai.provider.name` | `anthropic`, `openai`, `gcp.gemini`, `x_ai`, `deepseek`, `mistral_ai`, `cursor` | Resolved from the model prefix; else the runtime default (Claude `anthropic`, Codex `openai`; Cursor omits it when no model). Pi maps each call's own Pi provider ID instead, see `dash0.pi.provider`. |
+| `gen_ai.provider.name` | `anthropic`, `openai`, `gcp.gemini`, `x_ai`, `deepseek`, `mistral_ai`, `grok-build` | Resolved from the model prefix; else the runtime default (Claude `anthropic`, Codex `openai`; Grok Build omits it when no model). Pi maps each call's own Pi provider ID instead, see `dash0.pi.provider`. |
 | `gen_ai.agent.name` | Agent name, or the sub-agent type on `invoke_agent` spans                      | |
-| `gen_ai.harness.name` | `claude-code` / `cursor` / `codex` / `github-copilot-cli` / `amp` / `pi`       | |
+| `gen_ai.harness.name` | `claude-code` / `grok-build` / `codex` / `github-copilot-cli` / `amp` / `pi`       | |
 | `dash0.team.name` | e.g. `platform`                                                                | Only when `team_name` is set. |
 | `gen_ai.conversation.id` | Session ID                                                                     | From the event's `session_id`. |
 | `process.working_directory` | e.g. `/home/me/proj`                                                           | `~`-redacted when `omit_user_info`. |
@@ -374,7 +374,7 @@ dropped entirely, and `process.working_directory` is home-dir-redacted to `~`.
 | `dash0.gen_ai.vcs.ref.head.revision` | commit SHA                                                                     | |
 | `dash0.gen_ai.vcs.ref.head.type` | `branch` or `tag`                                                              | |
 | `user.name` | Real name, or a 16-hex-char SHA-256 hash when `omit_user_info`                 | From `git config user.name`, else the OS account. |
-| `user.email` | git email                                                                      | From git, never inferred; Cursor also sends its signed-in account email. Omitted when `omit_user_info`. |
+| `user.email` | git email                                                                      | From git, never inferred; Grok Build also sends its signed-in account email. Omitted when `omit_user_info`. |
 | `dash0.gen_ai.user.identity.source` | `git` or `os`                                                                  | Which source `user.name` came from. Emitted whenever a name is. |
 
 The `dash0.gen_ai.vcs.*` keys are only present inside a git repository. They describe the
@@ -645,7 +645,7 @@ Codex-scoped as a reader diagnostic.
 | `gen_ai.tool.call.id` | Tool-use ID | |
 | `gen_ai.tool.call.arguments` | Tool input (JSON / string) | Content-gated, ≤16 KB. |
 | `gen_ai.tool.call.result` | Tool output | Content-gated, ≤16 KB. |
-| `dash0.gen_ai.tool.mcp_server` | MCP server name (placeholder `cursor` on Cursor) | MCP tools only. |
+| `dash0.gen_ai.tool.mcp_server` | MCP server name (placeholder `grok-build` on Grok Build) | MCP tools only. |
 | `dash0.gen_ai.tool.bash.command_family` | Binary name, e.g. `git`, `npm` | Bash tool. |
 | `dash0.gen_ai.tool.skill.name` | Skill name | Skill tool. On Pi, the `read` span that read a loaded skill's `SKILL.md`. |
 | `dash0.gen_ai.tool.skill.source` | `model` | Skill tool, and Pi's `read` span. Constant here — the tool call *is* the model choosing. |

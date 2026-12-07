@@ -21,7 +21,7 @@ follow the local-development steps in the runtime's developer README. They
 differ per runtime, and the cache path depends on how the plugin was installed.
 
 Entrypoints read one JSON payload with `pipeline.ReadEvent`. Claude feeds its
-already canonical event shape into the pipeline. Cursor, Codex, Copilot, and the Copilot app
+already canonical event shape into the pipeline. Grok Build, Codex, Copilot, and the Copilot app
 translate runtime fields and event names before calling `pipeline.Process`.
 Normalizers can return `nil` to drop events that have no consumer or duplicate
 another event.
@@ -83,7 +83,7 @@ context. Follow existing callers before moving behavior between packages.
 | Runtime | Lifecycle and tool events | Usage source |
 | --- | --- | --- |
 | Claude Code | Hook payloads in the canonical vocabulary | Claude transcripts |
-| Cursor | Normalized generic tool hooks; duplicate specialized hooks are dropped | `afterAgentResponse` hook payload |
+| Grok Build | Normalized generic tool hooks; duplicate specialized hooks are dropped | `afterAgentResponse` hook payload |
 | Codex | Normalized hooks; tool duration can be reconstructed from matching events | Codex rollout files |
 | GitHub Copilot CLI | Hooks drive lifecycle; native OTel supplies tool and sub-agent spans | Copilot's native OTel files |
 | OpenCode V2 | Live V2 event stream, no hooks | `session.step.ended` token counts |
@@ -93,7 +93,7 @@ context. Follow existing callers before moving behavior between packages.
 
 Do not infer support in one runtime from support in another. Missing measurements
 are not measured zeroes. Copilot's native OTel input cannot independently prove
-the token measurement that the plugin copies. Cursor's transcript does not carry
+the token measurement that the plugin copies. Grok Build's transcript does not carry
 the token counts needed to validate its hook usage independently.
 
 [FEATURE_MATRIX.md](FEATURE_MATRIX.md) records support differences.

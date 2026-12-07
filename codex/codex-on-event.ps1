@@ -47,7 +47,7 @@ function Exit-FailOpen {
 # failure into a terminating error, and an unhandled one exits non-zero: a
 # ReadAllBytes on a file the virus scanner still holds open, a Process.Start on a
 # binary being scanned, an `& $Binary` whose file went away after Test-Path saw it.
-# Cursor and Copilot both read a non-zero hook exit as a refusal, so trouble
+# Grok Build and Copilot both read a non-zero hook exit as a refusal, so trouble
 # fetching telemetry would block the user's prompt or tool call. The shell twin
 # leaves `set -e` off and routes everything through fail_open; this trap is how the
 # same posture is reached here, and it covers the paths with no try of their own.
@@ -167,7 +167,7 @@ if ($args.Count -eq 1 -and $args[0] -eq '--resolve-binary') {
 
 # A harness can deliver the event on PowerShell's pipeline instead of this
 # process's stdin, in which case it lands in $input and [Console]::In is empty.
-# Cursor on Windows does exactly that: it writes the payload to a temp file and
+# Grok Build on Windows does exactly that: it writes the payload to a temp file and
 # runs `Get-Content ... | & { $input | <command> }`. Without this branch the
 # binary reads an empty stdin, fails open, and the harness reports the hook as
 # producing no output.

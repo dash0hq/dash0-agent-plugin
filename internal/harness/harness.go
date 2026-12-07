@@ -25,9 +25,10 @@ var (
 	// Claude DataSubdir is set for correctness but unused. Claude Code supplies the data
 	// directory as CLAUDE_PLUGIN_DATA, which run() requires rather than falling back.
 	Claude = Harness{Name: "claude-code", EnvPrefix: "CLAUDE", DataSubdir: "claude", ConfigDir: ".claude", Provider: "anthropic"}
-	// Cursor Provider is intentionally empty.It proxies many vendors, so
-	// the provider is derived per-event from the model name
-	Cursor = Harness{Name: "cursor", EnvPrefix: "CURSOR", DataSubdir: "cursor", ConfigDir: ".cursor"}
+	// GrokBuild Provider is intentionally empty. It proxies many vendors, so
+	// the provider is derived per-event from the model name. CURSOR is the prefix
+	// from before the rename, still read so existing settings keep applying.
+	GrokBuild = Harness{Name: "grok-build", EnvPrefix: "GROK_BUILD", LegacyEnvPrefix: "CURSOR", DataSubdir: "grok-build", ConfigDir: ".cursor"}
 	// Codex Provider is set to openai (Codex is single-vendor). The GenAI layer still
 	// resolves provider per-event from the model name (e.g. gpt-*/o*/codex-* → openai)
 	// and only falls back to this value when a model is absent.
@@ -61,6 +62,9 @@ type Harness struct {
 	// EnvPrefix is the agent's environment-variable prefix, without the
 	// trailing underscore.
 	EnvPrefix string
+	// LegacyEnvPrefix is the prefix the agent's variables had before a rename.
+	// It is read only when the EnvPrefix form is unset.
+	LegacyEnvPrefix string
 	// DataSubdir is this agent's directory under the shared state root.
 	DataSubdir string
 	// ConfigDir is the agent's own dot-directory, which may hold a
@@ -112,7 +116,7 @@ func (h Harness) Config() otlp.Config {
 // Reading bare PLUGIN_DATA here would align them and relocate existing state, so
 // it is a migration rather than a cleanup. FEATURE_MATRIX.md records the split.
 func (h Harness) DataDir() (string, error) {
-	if v := os.Getenv(h.EnvPrefix + "_PLUGIN_DATA"); v != "" {
+	if v := h.prefixedEnv("_PLUGIN_DATA"); v != "" {
 		return v, nil
 	}
 	if v := os.Getenv("DASH0_PLUGIN_DATA"); v != "" {
@@ -149,13 +153,24 @@ func (h Harness) AgentName() string {
 // only through this prefixed form, never through a DASH0_* variable, so they do
 // not leak into environments the agent hands to tool subprocesses.
 func (h Harness) PluginOptionSecure(key string) string {
-	v := os.Getenv(h.EnvPrefix + "_PLUGIN_OPTION_" + key)
+	v := h.prefixedEnv("_PLUGIN_OPTION_" + key)
 	// Claude's /open-session passes ${user_config.KEY} into this variable, and
 	// Claude Code leaves the reference as literal text when the option is unset.
 	if strings.HasPrefix(v, "${user_config.") {
 		return ""
 	}
 	return v
+}
+
+// prefixedEnv reads <EnvPrefix><suffix>, falling back to <LegacyEnvPrefix><suffix>.
+func (h Harness) prefixedEnv(suffix string) string {
+	if v := os.Getenv(h.EnvPrefix + suffix); v != "" {
+		return v
+	}
+	if h.LegacyEnvPrefix == "" {
+		return ""
+	}
+	return os.Getenv(h.LegacyEnvPrefix + suffix)
 }
 
 // PluginOption reads <EnvPrefix>_PLUGIN_OPTION_<key>, falling back to the
@@ -202,7 +217,7 @@ func ResetConfig() {
 // The project-level path is relative, so it resolves against the working
 // directory — where the harness spawned the hook, the same place the shell
 // wrappers read it from. Memoizing is what makes that a single answer: Codex,
-// Copilot and Cursor chdir into the event's workspace for git detection, and
+// Copilot and Grok Build chdir into the event's workspace for git detection, and
 // without a cache a lookup before the chdir and one after it would consult two
 // different directories. That happened: `enabled: false` in a project file was
 // read by one and missed by the other, so the opt-out was ignored while every

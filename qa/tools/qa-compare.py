@@ -21,7 +21,7 @@ the runtime and this tool follows it:
   copilot     transcript  qa-otel.py over Copilot's native-OTel file
               harness     what `copilot --output-format json` reported, plus the
                           plugin's debug log
-  cursor      transcript  qa-transcript-cursor.py over Cursor's agent transcript:
+  grok-build      transcript  qa-transcript-grok-build.py over Grok Build's agent transcript:
                           turns and tool calls, and no usage — no token count
                           appears in it, so those cells read `-`
               harness     nothing but the plugin's debug log. The TUI has no
@@ -106,15 +106,15 @@ SPAN_FROM_HOOK = {
         # imply nothing about invoke_agent spans either. The OTel file does.
         "invoke_agent": None,
     },
-    # Cursor's own lowerCamel names, which internal/source/cursor renames into the
+    # Grok Build's own lowerCamel names, which internal/source/grokbuild renames into the
     # shared vocabulary: afterAgentResponse becomes Stop, postToolUse and
     # postToolUseFailure keep their meaning, subagentStop becomes SubagentStop.
     # subagentStart is dropped by the normalizer, so it implies no span.
     #
     # Every one of these is a real expectation, as on Claude and Codex: the hook
-    # payload is the pipeline's whole input on this runtime too. What Cursor
+    # payload is the pipeline's whole input on this runtime too. What Grok Build
     # cannot corroborate is the token counts inside them.
-    "cursor": {
+    "grok-build": {
         "execute_tool": ("postToolUse", "postToolUseFailure"),
         "chat": ("afterAgentResponse",),
         "invoke_agent": ("subagentStop",),
@@ -131,7 +131,7 @@ TOOL_HOOKS = {
     "copilot": ("postToolUse",),
     # The match is a substring one, so this also picks up postToolUseFailure,
     # which is the same as `PostToolUse` covering `PostToolUseFailure` above.
-    "cursor": ("postToolUse",),
+    "grok-build": ("postToolUse",),
 }
 
 
@@ -252,9 +252,9 @@ def span_tool_name(raw):
     """
     if raw.endswith("spawn_agent"):
         return "Agent"
-    # Cursor spells an MCP call MCP:<tool> and internal/source/cursor strips that
+    # Grok Build spells an MCP call MCP:<tool> and internal/source/grokbuild strips that
     # prefix, moving the server onto its own attribute exactly as the mcp__ form
-    # does. Without this every Cursor MCP call printed as two differing rows.
+    # does. Without this every Grok Build MCP call printed as two differing rows.
     if raw.startswith("MCP:"):
         return raw.removeprefix("MCP:")
     return mcp_tool_name(raw)
@@ -319,10 +319,10 @@ def is_subagent_session(sid, declared):
     own, and they are told apart differently.
 
     Copilot mints a synthetic `call_<toolCallId>`, recognisable from the id alone.
-    Cursor mints a plain UUID that looks exactly like a real session — measured
+    Grok Build mints a plain UUID that looks exactly like a real session — measured
     2026-09-01 on qa/runs/probe-cursor-subagent — so the driver identifies it
     instead: the main session is the one that fired sessionStart, and the driver
-    lists the rest in the manifest. Without that list every delegating Cursor run
+    lists the rest in the manifest. Without that list every delegating Grok Build run
     reported "the run id was reused", which sends the reader after a driver bug
     that is not there.
     """
@@ -562,10 +562,10 @@ def otel_summary(root, run_dir, session_id):
     }
 
 
-def cursor_transcript_summary(root, run_dir):
-    """The cursor runtime's second channel: Cursor's own agent transcript.
+def grok_build_transcript_summary(root, run_dir):
+    """The grok-build runtime's second channel: Grok Build's own agent transcript.
 
-    qa-transcript-cursor.py is run as a subprocess rather than imported, for the
+    qa-transcript-grok-build.py is run as a subprocess rather than imported, for the
     same reason qa-rollout.py and qa-otel.py are: it is a separate reader of a
     separate format, and keeping the process boundary keeps that visible.
 
@@ -573,19 +573,19 @@ def cursor_transcript_summary(root, run_dir):
     this file — and no usage at all. So it supplies a chat and execute_tool
     expectation, no invoke_agent one, and no token column.
 
-    The missing token column is the cursor runtime's defining limit, not an
-    oversight in this reader. Cursor exposes a token count in exactly one place,
-    the afterAgentResponse payload, which is also the plugin's input. A cursor
+    The missing token column is the grok-build runtime's defining limit, not an
+    oversight in this reader. Grok Build exposes a token count in exactly one place,
+    the afterAgentResponse payload, which is also the plugin's input. A grok-build
     token figure has no second reading behind it; say so rather than printing a
     zero that reads as a disagreement.
     """
-    script = os.path.join(root, "qa", "tools", "qa-transcript-cursor.py")
+    script = os.path.join(root, "qa", "tools", "qa-transcript-grok-build.py")
     proc = subprocess.run([sys.executable, script, run_dir, "--json"],
                           capture_output=True, text=True, check=False)
     if proc.returncode != 0:
         return {
             "unavailable": proc.stderr.strip() or
-                           f"qa-transcript-cursor.py exited {proc.returncode}",
+                           f"qa-transcript-grok-build.py exited {proc.returncode}",
             "no_span_counts": True,
             "no_usage": True,
             "total": {},
@@ -599,7 +599,7 @@ def cursor_transcript_summary(root, run_dir):
             # NOT an expectation, and this is the one thing to know about this
             # channel. Measured 2026-09-01 on qa/runs/probe-cursor-mcp: the
             # transcript held 15 tool_use blocks where the hooks and Dash0 both
-            # held 11, and the difference is not a lost span. Cursor's transcript
+            # held 11, and the difference is not a lost span. Grok Build's transcript
             # names some tools differently from its hooks — Glob and Grep in the
             # transcript are both `Grep` to a hook — and it records internal
             # plumbing that fires no hook at all: GetDynamicTools and
@@ -626,8 +626,8 @@ def cursor_transcript_summary(root, run_dir):
     }
 
 
-def cursor_summary(manifest):
-    """The cursor runtime has no harness-figures channel, and this says so.
+def grok_build_summary(manifest):
+    """The grok-build runtime has no harness-figures channel, and this says so.
 
     The interactive TUI is the only mode that fires afterAgentResponse, and it has
     no machine-readable output. `cursor-agent -p` has --output-format json and
@@ -798,12 +798,12 @@ def report(data):
     print(f"hooks     : {hooks['invocations']} invocations recorded, "
           f"{hooks['transcript_snapshots']} distinct transcript snapshots, "
           f"{hooks['absent']} before the transcript existed")
-    if hooks.get("subagent_sessions") and runtime == "cursor":
+    if hooks.get("subagent_sessions") and runtime == "grok-build":
         # A finding, not a note. The counts above are the parent turn's and they
         # reconcile perfectly, so nothing else in this report would fail — and the
         # sub-agent's work is missing from telemetry entirely.
         print(f"            {hooks['subagent_sessions']} invocation(s) belong to a"
-              " sub-agent's own session.\n            Cursor gives a sub-agent a fresh"
+              " sub-agent's own session.\n            Grok Build gives a sub-agent a fresh"
               " UUID and no link back, and fires no sessionStart\n            for it, so"
               " those hooks reach a pipeline with no trace context and produce\n"
               "            NO SPAN. The counts below are the parent turn's alone.")
@@ -826,7 +826,7 @@ def report(data):
     # the runtime. The column keeps one width and changes its name, so a report
     # never claims a Copilot run had a transcript.
     tx_label = {"claude": "transcript", "codex": "rollout", "copilot": "otel",
-                "cursor": "transcript"}[runtime]
+                "grok-build": "transcript"}[runtime]
     print("\nSpan counts")
     print(f"  {'type':<14}{'dash0':>8}{'hooks':>8}{tx_label:>12}")
     tx_expected = transcript.get("expected_spans", {})
@@ -917,14 +917,14 @@ def report(data):
             findings.append(f"{key} tokens: Dash0 {d0[key]}, {tx_label} {want}")
         print(f"  {key:<14}{d0[key]:>10}{'-' if want is None else want:>12}"
               f"{own if own is not None else '-':>10}{flag}")
-    if not tx_usage and runtime == "cursor":
+    if not tx_usage and runtime == "grok-build":
         # Available and silent, which is not the same as unavailable. Saying
         # "unavailable" here would send the reader after a broken driver.
-        print("  A Cursor transcript carries no token count, so those cells are `-`"
+        print("  A Grok Build transcript carries no token count, so those cells are `-`"
               " rather than 0.\n  Usage reaches the plugin through the"
               " afterAgentResponse payload only, which is\n  the plugin's own input:"
               " this runtime has NO independent reading of a token\n  count. Do not"
-              " report a cursor token figure as corroborated.")
+              " report a grok-build token figure as corroborated.")
     elif not tx_usage:
         print(f"  The {tx_label} channel is unavailable, so those cells are `-` rather"
               " than 0 and\n  nothing is compared against them:"
@@ -945,7 +945,7 @@ def report(data):
                   " A span there but not in\n  Dash0 was sent and lost; a span in neither was"
                   " never built.")
 
-    if runtime == "cursor":
+    if runtime == "grok-build":
         if transcript.get("unavailable"):
             print(f"\nTranscript: unavailable — {transcript['unavailable']}")
         else:
@@ -954,14 +954,14 @@ def report(data):
                   f" {transcript.get('turns')} submitted prompt(s),"
                   f" {transcript.get('loop_ends')} loop end(s)"
                   f" {transcript.get('loop_status')}.")
-            print("  Cursor writes it and the plugin never reads it, so its turn count is"
+            print("  Grok Build writes it and the plugin never reads it, so its turn count is"
                   " independent.\n  That count is the submitted prompts: `turn_ended`"
                   " fires once per agent loop, so a\n  two-turn session carries one of"
                   " them and reading it as a turn count reported a\n  healthy run as a"
                   " chat span too many.")
             print(f"  Its {transcript.get('tool_calls')} tool_use block(s)"
                   f" {transcript.get('tools')} are a second opinion, not an"
-                  "\n  expectation. Cursor names some tools differently there than in"
+                  "\n  expectation. Grok Build names some tools differently there than in"
                   " its hooks — Glob\n  and Grep are both `Grep` to a hook — and records"
                   " internal plumbing that fires no\n  hook at all, so the count is a"
                   " superset in another vocabulary. The execute_tool\n  cell therefore"
@@ -995,7 +995,7 @@ def report(data):
               f" over {manifest.get('registered_events')} event(s).")
         if manifest.get("wrapper_matches_shipped") is False:
             print("  WARNING: that wrapper is not the one the checkout ships"
-                  " (QA_CURSOR_ALLOW_STALE).\n  A pre-0.1.25 wrapper re-exports"
+                  " (QA_GROK_BUILD_ALLOW_STALE).\n  A pre-0.1.25 wrapper re-exports"
                   " CURSOR_PLUGIN_OPTION_AUTH_TOKEN from the user's own\n  config file,"
                   " which overwrites the QA token — every export 401s and this report"
                   "\n  reads as total telemetry loss. Fix the install before believing"
@@ -1115,15 +1115,18 @@ def main():
                                widen(since, -60), widen(until, 120), args.limit)
 
     runtime = manifest.get("runtime", DEFAULT_RUNTIME)
+    # Runs recorded before the Grok Build rename name the runtime "cursor".
+    if runtime == "cursor":
+        runtime = "grok-build"
     if runtime == "codex":
         transcript = rollout_summary(root, run_dir)
         harness = codex_summary(run_dir, manifest)
     elif runtime == "copilot":
         transcript = otel_summary(root, run_dir, manifest["session_id"])
         harness = copilot_summary(run_dir, manifest)
-    elif runtime == "cursor":
-        transcript = cursor_transcript_summary(root, run_dir)
-        harness = cursor_summary(manifest)
+    elif runtime == "grok-build":
+        transcript = grok_build_transcript_summary(root, run_dir)
+        harness = grok_build_summary(manifest)
     elif runtime == "claude":
         transcript = transcript_summary(root, manifest["session_id"])
         harness = claude_summary(run_dir)

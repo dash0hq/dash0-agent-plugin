@@ -165,7 +165,7 @@ else
 fi
 # Named, not counted — the point of the list. .exe only on Windows, because that
 # is what GoReleaser appends and what every bootstrap asks for.
-for want in claude-on-event-linux-amd64 cursor-on-event-darwin-arm64 \
+for want in claude-on-event-linux-amd64 grok-build-on-event-darwin-arm64 \
             codex-on-event-windows-amd64.exe copilot-on-event-windows-arm64.exe \
             opencode-v2-on-event-linux-arm64 opencode-v2-on-event-windows-amd64.exe \
             copilot-app-on-event-linux-arm64 \
@@ -211,10 +211,10 @@ echo "== What a bump actually writes =="
     claude/.claude-plugin/plugin.json .cursor-plugin/plugin.json .codex-plugin/plugin.json \
     copilot/plugin.json .github/plugin/marketplace.json \
     opencode-v2/package.json opencode-v2/package-lock.json pi/package.json \
-    claude/claude-on-event.sh cursor/cursor-on-event.sh \
+    claude/claude-on-event.sh grok-build/grok-build-on-event.sh \
     codex/codex-on-event.sh copilot/copilot-on-event.sh \
     copilot-app/copilot-app-on-event.sh \
-    cursor/cursor-on-event.ps1 codex/codex-on-event.ps1 \
+    grok-build/grok-build-on-event.ps1 codex/codex-on-event.ps1 \
     copilot/copilot-on-event.ps1 opencode-v2/opencode-v2-on-event.sh \
     opencode-v2/opencode-v2-on-event.ps1 copilot-app/copilot-app-on-event.ps1 \
     pi/pi-on-event.sh pi/pi-on-event.ps1 ) | tar xf - -C "$sandbox"
@@ -227,7 +227,7 @@ if out=$("$sandbox/scripts/version.sh" set 9.9.9 2>&1); then
   # Named individually, because `check` compares the pins to each other: were a
   # bootstrap's VERSION= line to stop matching, the remaining pins would still agree — on
   # the old version — and check would pass.
-  for f in claude/claude-on-event.sh cursor/cursor-on-event.sh \
+  for f in claude/claude-on-event.sh grok-build/grok-build-on-event.sh \
            codex/codex-on-event.sh copilot/copilot-on-event.sh opencode-v2/opencode-v2-on-event.sh \
            copilot-app/copilot-app-on-event.sh pi/pi-on-event.sh; do
     grep -q '^VERSION="9.9.9"$' "$sandbox/$f" \
@@ -235,7 +235,7 @@ if out=$("$sandbox/scripts/version.sh" set 9.9.9 2>&1); then
   done
   # PowerShell pins the same version in its own syntax, so its rewrite is a
   # separate sed that can drift on its own.
-  for f in cursor/cursor-on-event.ps1 codex/codex-on-event.ps1 copilot/copilot-on-event.ps1 opencode-v2/opencode-v2-on-event.ps1 \
+  for f in grok-build/grok-build-on-event.ps1 codex/codex-on-event.ps1 copilot/copilot-on-event.ps1 opencode-v2/opencode-v2-on-event.ps1 \
            copilot-app/copilot-app-on-event.ps1 pi/pi-on-event.ps1; do
     grep -q "^\$Version = '9.9.9'$" "$sandbox/$f" \
       || { echo "  FAIL $f did not get the new version"; fail=1; }

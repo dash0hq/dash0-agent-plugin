@@ -385,16 +385,16 @@ func TestSendLogDropsCopilotStopReason(t *testing.T) {
 	assertNoAttr(t, lr.Attributes, "traceparent")
 }
 
-// TestSendLogDropsCursorBookkeeping pins the Cursor equivalent. Cursor puts
+// TestSendLogDropsGrokBuildBookkeeping pins the Grok Build equivalent. Grok Build puts
 // conversation_id, generation_id, cursor_version and workspace_roots on every
 // hook payload, and failure_type on postToolUseFailure only, so all five reached
 // the spans unnamespaced. Note that conversation_id is not the field the plugin
 // reads for the conversation id: session_id is, and the assertion below pins
 // that the denial does not take the mapped attribute with it. The payload is a
 // real postToolUseFailure event from qa/runs/probe-cursor-tool-failure2, trimmed
-// to the fields at issue; found by qa/tools/qa-attrs.py on the first two Cursor
+// to the fields at issue; found by qa/tools/qa-attrs.py on the first two Grok Build
 // QA runs, as the Codex and Copilot leaks above were.
-func TestSendLogDropsCursorBookkeeping(t *testing.T) {
+func TestSendLogDropsGrokBuildBookkeeping(t *testing.T) {
 	var received ExportLogsRequest
 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -694,7 +694,7 @@ func TestSendLogOmitUserInfoDropsUserEmail(t *testing.T) {
 	}
 }
 
-func TestSessionSpanOmitUserInfoDropsCursorUserEmail(t *testing.T) {
+func TestSessionSpanOmitUserInfoDropsGrokBuildUserEmail(t *testing.T) {
 	pinIdentity(t, identity.Info{})
 	event := map[string]any{
 		"hook_event_name": "SessionStart",

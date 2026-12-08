@@ -302,13 +302,7 @@ A keychain item is addressed by two labels you invent when storing it — a **se
 
    `AUTH_TOKEN_KEYCHAIN_ACCOUNT` is optional; omit it to match by service alone.
 
-3. Verify on one machine before rolling out — this is the exact lookup the plugin performs:
-
-   ```bash
-   security find-generic-password -s "dash0-auth-token" -a "dash0" -w
-   ```
-
-   Printing the token means the plugin will find it. `SecKeychainSearchCopyNext` means no item exists under those labels.
+3. Verify on one machine before rolling out: open **Keychain Access**, search for `dash0-auth-token`, and check that the item's **Account** is `dash0`. If no item shows up under those labels, the plugin will not find the token either.
 
 A successful lookup takes precedence over an inline `AUTH_TOKEN`. macOS only, and Claude Code only — Cursor, Codex, and Copilot read the token from `dash0-agent-plugin.local.md` in plaintext.
 

@@ -109,7 +109,7 @@ jobs:
         run: npm install -g @anthropic-ai/claude-code
 
       - name: Validate plugin
-        run: claude plugin validate .
+        run: claude plugin validate claude
 
       - name: Test marketplace install (Dash0 custom, published)
         run: |
@@ -125,7 +125,7 @@ jobs:
         # before they ship to a real marketplace.
         run: |
           mkdir -p /tmp/local-mp/.claude-plugin
-          ln -s "$GITHUB_WORKSPACE" /tmp/local-mp/dash0-agent-plugin
+          ln -s "$GITHUB_WORKSPACE/claude" /tmp/local-mp/dash0-agent-plugin
           cat > /tmp/local-mp/.claude-plugin/marketplace.json <<'JSON'
           {
             "name": "local",
@@ -325,7 +325,7 @@ jobs:
         # Warns rather than fails when the release is missing — the Release
         # workflow runs the same script with --strict after publishing, where a
         # missing asset IS the failure.
-        run: ./scripts/verify-release-assets.sh "$(jq -r '.version' .claude-plugin/plugin.json)"
+        run: ./scripts/verify-release-assets.sh "$(jq -r '.version' claude/.claude-plugin/plugin.json)"
 
       - name: userConfig covers all plugin options
         run: |
@@ -347,7 +347,7 @@ jobs:
           fi
           # Every declared option must be read somewhere.
           UNREAD=""
-          for key in $(jq -r '.userConfig // {} | keys[]' .claude-plugin/plugin.json); do
+          for key in $(jq -r '.userConfig // {} | keys[]' claude/.claude-plugin/plugin.json); do
             if ! echo "$USED_KEYS" | grep -qx "$key"; then
               UNREAD="$UNREAD $key"
             fi
@@ -357,7 +357,7 @@ jobs:
             exit 1
           fi
           # Extract keys declared in plugin.json userConfig
-          DECLARED_KEYS=$(jq -r '.userConfig // {} | keys[]' .claude-plugin/plugin.json | sort -u)
+          DECLARED_KEYS=$(jq -r '.userConfig // {} | keys[]' claude/.claude-plugin/plugin.json | sort -u)
           echo "Used in code: $USED_KEYS"
           echo "Declared in plugin.json: $DECLARED_KEYS"
           MISSING=""
@@ -424,7 +424,7 @@ jobs:
           # Every userConfig option declared in plugin.json must appear as a
           # table row in the README (the backtick-wrapped `KEY` form), so the
           # Configuration/Privacy tables can't silently fall out of sync.
-          DECLARED_KEYS=$(jq -r '.userConfig // {} | keys[]' .claude-plugin/plugin.json | sort -u)
+          DECLARED_KEYS=$(jq -r '.userConfig // {} | keys[]' claude/.claude-plugin/plugin.json | sort -u)
           MISSING=""
           for key in $DECLARED_KEYS; do
             if ! grep -qF "| \`$key\`" .claude-plugin/README.md; then
@@ -452,14 +452,14 @@ jobs:
           # Check hooks.json references an existing script
           # The manifest declares the hooks file explicitly; read it from there
           # so the check follows a future move instead of hardcoding the path.
-          HOOKS_FILE=$(jq -r '.hooks' .claude-plugin/plugin.json)
+          HOOKS_FILE=claude/$(jq -r '.hooks' claude/.claude-plugin/plugin.json)
           if [ ! -f "$HOOKS_FILE" ]; then
-            echo "::error::.claude-plugin/plugin.json hooks ($HOOKS_FILE) does not exist"
+            echo "::error::claude/.claude-plugin/plugin.json hooks ($HOOKS_FILE) does not exist"
             exit 1
           fi
           # Quoted: the Claude desktop app installs plugins under
           # "~/Library/Application Support/…", and an unquoted expansion splits there.
-          EXPECTED='"${CLAUDE_PLUGIN_ROOT}/claude/claude-on-event.sh"'
+          EXPECTED='"${CLAUDE_PLUGIN_ROOT}/claude-on-event.sh"'
           BAD=$(jq -r --arg e "$EXPECTED" '.hooks[][].hooks[].command | select(. != $e)' "$HOOKS_FILE")
           if [ -n "$BAD" ]; then
             echo "::error::hooks.json commands ($BAD) do not match expected ($EXPECTED)"

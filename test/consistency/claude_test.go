@@ -42,7 +42,7 @@ func TestClaudeCommandsUseOnlyDirectoryVariables(t *testing.T) {
 	root := repoRoot(t)
 
 	// ${user_config.KEY} is accepted only for an option the manifest declares.
-	raw, err := os.ReadFile(filepath.Join(root, ".claude-plugin", "plugin.json"))
+	raw, err := os.ReadFile(filepath.Join(root, "claude", ".claude-plugin", "plugin.json"))
 	require.NoError(t, err)
 	var manifest struct {
 		UserConfig map[string]json.RawMessage `json:"userConfig"`

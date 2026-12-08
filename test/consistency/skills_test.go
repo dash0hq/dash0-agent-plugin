@@ -20,15 +20,18 @@ var frontmatter = regexp.MustCompile(`(?s)\A---\n(.*?)\n---\n`)
 
 // skillManifests lists every plugin manifest that declares a skills directory.
 // A manifest's "skills" value resolves against base, which is the repository
-// root for Claude and Cursor and the package directory for Copilot. The Copilot
-// app extension has no manifest — extension.mjs hands its skills directory to
+// root for Cursor and the package directory for Copilot. The Copilot app
+// extension has no manifest — extension.mjs hands its skills directory to
 // joinSession — so its entry leaves manifest empty and base is that directory.
+// Claude's manifest sets no "skills" key either: the plugin is the claude/
+// folder, and Claude Code always scans its default skills/ folder, so a key
+// naming it again would only risk loading each skill twice.
 var skillManifests = []struct {
 	label    string
 	manifest string
 	base     string
 }{
-	{"claude", ".claude-plugin/plugin.json", "."},
+	{"claude", "", "claude/skills"},
 	{"cursor", ".cursor-plugin/plugin.json", "."},
 	{"copilot", "copilot/plugin.json", "copilot"},
 	{"copilot-app", "", "copilot-app/skills"},

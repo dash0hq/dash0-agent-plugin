@@ -21,11 +21,10 @@
     ]
   },
   "commands": [
-    "./claude/commands/open-session.md",
-    "./claude/commands/audit-usage.md"
+    "./commands/open-session.md",
+    "./commands/audit-usage.md"
   ],
-  "skills": "./claude/skills/",
-  "hooks": "./claude/hooks.json",
+  "hooks": "./hooks.json",
   "userConfig": {
     "OTLP_URL": {
       "title": "OTLP Endpoint URL",

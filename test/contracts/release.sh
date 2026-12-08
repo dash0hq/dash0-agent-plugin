@@ -208,7 +208,7 @@ echo "== What a bump actually writes =="
 # It runs against a copy — the script cds to its own parent, so the copy is the
 # only way to exercise the real writes without dirtying the working tree.
 ( cd "$REPO" && tar cf - scripts/version.sh \
-    .claude-plugin/plugin.json .cursor-plugin/plugin.json .codex-plugin/plugin.json \
+    claude/.claude-plugin/plugin.json .cursor-plugin/plugin.json .codex-plugin/plugin.json \
     copilot/plugin.json .github/plugin/marketplace.json \
     opencode-v2/package.json opencode-v2/package-lock.json pi/package.json \
     claude/claude-on-event.sh cursor/cursor-on-event.sh \

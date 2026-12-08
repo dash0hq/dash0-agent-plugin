@@ -162,8 +162,8 @@ func TestE2EFullFlowWithClaude(t *testing.T) {
 	// CLAUDE_PLUGIN_DATA=<config-dir>/plugins/data/<plugin-name>-inline (it
 	// ignores any preset value), so the binary must land under that path.
 	stageDir := t.TempDir()
-	copyDir(t, filepath.Join(pluginDir, ".claude-plugin"), filepath.Join(stageDir, ".claude-plugin"))
-	copyDir(t, filepath.Join(pluginDir, "claude"), filepath.Join(stageDir, "claude"))
+	// The plugin is the claude/ folder; nothing outside it ships.
+	copyDir(t, filepath.Join(pluginDir, "claude"), stageDir)
 
 	// Give Claude its own config directory. A real "dash0-agent-plugin" install
 	// already on this machine (via the marketplace) otherwise wins over the
@@ -272,11 +272,11 @@ func claudePluginVersion(t *testing.T, pluginDir string) string {
 	return ""
 }
 
-// claudePluginName reads the plugin name from .claude-plugin/plugin.json. Claude
+// claudePluginName reads the plugin name from claude/.claude-plugin/plugin.json. Claude
 // derives the --plugin-dir data dir as "<name>-inline".
 func claudePluginName(t *testing.T, pluginDir string) string {
 	t.Helper()
-	data, err := os.ReadFile(filepath.Join(pluginDir, ".claude-plugin", "plugin.json"))
+	data, err := os.ReadFile(filepath.Join(pluginDir, "claude", ".claude-plugin", "plugin.json"))
 	require.NoError(t, err)
 	var manifest struct {
 		Name string `json:"name"`
@@ -350,12 +350,12 @@ func findPluginDir(t *testing.T) string {
 	dir, err := os.Getwd()
 	require.NoError(t, err)
 	for {
-		if _, err := os.Stat(filepath.Join(dir, ".claude-plugin", "plugin.json")); err == nil {
+		if _, err := os.Stat(filepath.Join(dir, "claude", ".claude-plugin", "plugin.json")); err == nil {
 			return dir
 		}
 		parent := filepath.Dir(dir)
 		if parent == dir {
-			t.Fatal("could not find plugin root (no .claude-plugin/plugin.json)")
+			t.Fatal("could not find repository root (no claude/.claude-plugin/plugin.json)")
 		}
 		dir = parent
 	}

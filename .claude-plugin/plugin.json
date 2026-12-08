@@ -1,5 +1,6 @@
 {
   "name": "dash0-agent-plugin",
+  "displayName": "Dash0 Agent Plugin",
   "version": "0.1.34",
   "description": "OpenTelemetry observability for Claude Code sessions. Captures tool calls, LLM invocations, token usage, and errors as OTel traces.",
   "author": {
@@ -9,6 +10,16 @@
   "repository": "https://github.com/dash0hq/dash0-agent-plugin",
   "license": "Apache-2.0",
   "keywords": ["observability", "tracing", "opentelemetry", "dash0", "otel"],
+  "network": {
+    "hosts": [
+      "github.com",
+      "release-assets.githubusercontent.com",
+      "ingress.us-east-1.aws.dash0.com",
+      "ingress.us-west-2.aws.dash0.com",
+      "ingress.eu-west-1.aws.dash0.com",
+      "ingress.europe-west4.gcp.dash0.com"
+    ]
+  },
   "commands": [
     "./claude/commands/open-session.md",
     "./claude/commands/audit-usage.md"
@@ -18,7 +29,7 @@
   "userConfig": {
     "OTLP_URL": {
       "title": "OTLP Endpoint URL",
-      "description": "Dash0 OTLP endpoint URL (e.g. https://ingress.us1.dash0.com)",
+      "description": "Dash0 OTLP endpoint URL (e.g. https://ingress.eu-west-1.aws.dash0.com)",
       "type": "string",
       "sensitive": false
     },

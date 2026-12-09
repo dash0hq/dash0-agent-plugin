@@ -11,7 +11,8 @@ is the developer reference: how to build and run local changes.
 Install it from the Dash0 marketplace:
 
 ```
-/plugin install dash0-agent-plugin --marketplace dash0hq/claude-marketplace
+/plugin marketplace add dash0hq/claude-marketplace
+/plugin install dash0-agent-plugin@dash0
 ```
 
 End-user install / configure / uninstall docs live in

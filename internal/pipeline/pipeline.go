@@ -861,17 +861,36 @@ func ExtractPRURL(v any) string {
 	return prURLPattern.FindString(ToolResponseText(v))
 }
 
-var prCreateCommandPattern = regexp.MustCompile(`(?:^|[\s;&|(])(?:gh\s[^|;&\n]*\bpr\s+create|glab\s[^|;&\n]*\bmr\s+create)\b`)
+var (
+	prSubcommandPattern = regexp.MustCompile("(?:^|[\\s;&|(/\\\\'\"`])(?:gh(?:\\.exe)?\\s[^|;&\\n]*?\\bpr|(glab)(?:\\.exe)?\\s[^|;&\\n]*?\\bmr)\\s+([a-z][a-z-]*)")
+	mrPushOptionPattern = regexp.MustCompile(`\bgit\s[^|;&\n]*\bpush\b[^|;&\n]*(?:-o\s*|--push-option[=\s])merge_request\.create\b`)
+)
+
+var toolNameSeparators = strings.NewReplacer("_", "", "-", "")
 
 // CreatesPullRequest reports whether a tool call opens a pull or merge request.
 // pr_url is set only for these calls: `gh pr view`, `gh pr checks` and CI output
 // print PR URLs too, and a session that only looked at a PR must not be linked to it.
 func CreatesPullRequest(toolName string, toolInput any) bool {
-	name := strings.ToLower(toolName)
-	if strings.Contains(name, "create_pull_request") || strings.Contains(name, "create_merge_request") {
+	// A suffix match keeps create_pull_request_review and create_merge_request_note
+	// out: they act on an existing PR. Dropping separators admits createPullRequest.
+	name := toolNameSeparators.Replace(strings.ToLower(toolName))
+	if strings.HasSuffix(name, "createpullrequest") || strings.HasSuffix(name, "createmergerequest") {
 		return true
 	}
-	return prCreateCommandPattern.MatchString(toolCommandText(toolInput))
+	command := toolCommandText(toolInput)
+	if mrPushOptionPattern.MatchString(command) {
+		return true
+	}
+	// A subcommand before the create, as in `gh pr view --json url || gh pr create`,
+	// can print an existing PR's URL. One after it, such as `&& gh pr merge --auto`,
+	// acts on the PR just created.
+	first := prSubcommandPattern.FindStringSubmatch(command)
+	if first == nil {
+		return false
+	}
+	isGlab, sub := first[1] != "", first[2]
+	return sub == "create" || (isGlab && sub == "new")
 }
 
 // toolCommandText returns the shell command of a tool input: a plain string, or

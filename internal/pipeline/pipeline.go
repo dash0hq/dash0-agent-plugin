@@ -472,8 +472,13 @@ func ToolInput(text string) any {
 // runtime shares one rule set (Claude emits "Bash"/"Skill", Copilot "bash"/"skill").
 func EnrichToolEvent(event map[string]any) {
 	resp := event["tool_response"]
-	if prURL := ExtractPRURL(resp); prURL != "" {
-		event["pr_url"] = prURL
+	toolName, _ := event["tool_name"].(string)
+	toolInput := event["tool_input"]
+
+	if CreatesPullRequest(toolName, toolInput) {
+		if prURL := ExtractPRURL(resp); prURL != "" {
+			event["pr_url"] = prURL
+		}
 	}
 	if issueURL := ExtractIssueURL(resp); issueURL != "" {
 		event["issue_url"] = issueURL
@@ -486,8 +491,6 @@ func EnrichToolEvent(event map[string]any) {
 		event["lines_removed"] = int64(removed)
 	}
 
-	toolName, _ := event["tool_name"].(string)
-	toolInput := event["tool_input"]
 	if strings.EqualFold(toolName, "Bash") {
 		if family := ExtractBashCommandFamily(toolInput); family != "" {
 			event["bash_command_family"] = family
@@ -856,6 +859,60 @@ func ToolResponseText(v any) string {
 // ExtractPRURL scans a tool response for a pull/merge request URL.
 func ExtractPRURL(v any) string {
 	return prURLPattern.FindString(ToolResponseText(v))
+}
+
+var (
+	prSubcommandPattern = regexp.MustCompile("(?:^|[\\s;&|(/\\\\'\"`])(?:gh(?:\\.exe)?\\s[^|;&\\n]*?\\bpr|glab(?:\\.exe)?\\s[^|;&\\n]*?\\bmr)\\s+([a-z][a-z-]*)")
+	mrPushOptionPattern = regexp.MustCompile(`\bgit\s[^|;&\n]*\bpush\b[^|;&\n]*(?:-o\s*|--push-option[=\s])merge_request\.create\b`)
+)
+
+var toolNameSeparators = strings.NewReplacer("_", "", "-", "")
+
+// CreatesPullRequest reports whether a tool call opens a pull or merge request.
+// pr_url is set only for these calls: `gh pr view`, `gh pr checks` and CI output
+// print PR URLs too, and a session that only looked at a PR must not be linked to it.
+func CreatesPullRequest(toolName string, toolInput any) bool {
+	// A suffix match keeps create_pull_request_review and create_merge_request_note
+	// out: they act on an existing PR. Dropping separators admits createPullRequest.
+	name := toolNameSeparators.Replace(strings.ToLower(toolName))
+	if strings.HasSuffix(name, "createpullrequest") || strings.HasSuffix(name, "createmergerequest") {
+		return true
+	}
+	command := toolCommandText(toolInput)
+	if mrPushOptionPattern.MatchString(command) {
+		return true
+	}
+	// A subcommand before the create, as in `gh pr view --json url || gh pr create`,
+	// can print an existing PR's URL. One after it, such as `&& gh pr merge --auto`,
+	// acts on the PR just created.
+	first := prSubcommandPattern.FindStringSubmatch(command)
+	if first == nil {
+		return false
+	}
+	return first[1] == "create" || first[1] == "new"
+}
+
+// toolCommandText returns the shell command of a tool input: a plain string, or
+// a map whose "command" is a string or an argument list.
+func toolCommandText(v any) string {
+	switch val := v.(type) {
+	case string:
+		return val
+	case map[string]any:
+		switch cmd := val["command"].(type) {
+		case string:
+			return cmd
+		case []any:
+			parts := make([]string, 0, len(cmd))
+			for _, p := range cmd {
+				if s, ok := p.(string); ok {
+					parts = append(parts, s)
+				}
+			}
+			return strings.Join(parts, " ")
+		}
+	}
+	return ""
 }
 
 // ExtractIssueURL scans a tool response for an issue URL.

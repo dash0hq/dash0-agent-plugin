@@ -651,7 +651,7 @@ Codex-scoped as a reader diagnostic.
 | `dash0.gen_ai.tool.skill.source` | `model` | Skill tool, and Pi's `read` span. Constant here — the tool call *is* the model choosing. |
 | `dash0.gen_ai.code.lines_added` | integer | Claude Code only — from the Edit/Write/MultiEdit `structuredPatch`. |
 | `dash0.gen_ai.code.lines_removed` | integer | Claude Code only — from the Edit/Write/MultiEdit `structuredPatch`. |
-| `dash0.gen_ai.vcs.pull_request.url` | PR / MR URL | Survives `omit_io`. |
+| `dash0.gen_ai.vcs.pull_request.url` | PR / MR URL | Only on a call that creates one: `gh pr create` / `gh pr new`, `glab mr create` / `glab mr new`, `git push -o merge_request.create`, or an MCP `create_pull_request` / `create_merge_request` tool. Not set when another `gh pr` / `glab mr` subcommand runs before the create (`gh pr view … \|\| gh pr create`), or for `gh api` and `hub`. Quoting isn't parsed, so `echo 'gh pr create'` counts as a create. Survives `omit_io`. |
 | `dash0.gen_ai.vcs.issue.url` | Issue URL | Survives `omit_io`. |
 | `dash0.gen_ai.vcs.commit.sha` | Commit SHA | Survives `omit_io`. |
 | `exception.message` | Error text | On `PostToolUseFailure`. |

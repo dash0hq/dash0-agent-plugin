@@ -60,6 +60,67 @@ func TestExtractPRURL(t *testing.T) {
 	}
 }
 
+func TestCreatesPullRequest(t *testing.T) {
+	tests := []struct {
+		name      string
+		toolName  string
+		toolInput any
+		expected  bool
+	}{
+		{"gh pr create", "Bash", "gh pr create --fill", true},
+		{"gh pr create after cd", "Bash", map[string]any{"command": "cd repo && gh pr create --title x"}, true},
+		{"gh with repo flag", "Bash", "gh -R org/repo pr create", true},
+		{"glab mr create", "Bash", "glab mr create --fill", true},
+		{"command as argument list", "shell", map[string]any{"command": []any{"gh", "pr", "create"}}, true},
+		{"GitHub MCP create", "mcp__github__create_pull_request", map[string]any{"title": "x"}, true},
+		{"GitLab MCP create", "mcp__gitlab__create_merge_request", map[string]any{"title": "x"}, true},
+		{"camelCase MCP create", "mcp__bitbucket__createPullRequest", map[string]any{"title": "x"}, true},
+		{"Cursor MCP create", "create_pull_request", map[string]any{"title": "x"}, true},
+		{"path-qualified gh", "Bash", "/opt/homebrew/bin/gh pr create --fill", true},
+		{"gh inside bash -c", "Bash", `bash -c "gh pr create --fill"`, true},
+		{"gh.exe on Windows", "Bash", `gh.exe pr create --fill`, true},
+		{"GitLab push option", "Bash", "git push -o merge_request.create origin feature", true},
+		{"GitLab long push option", "Bash", "git push --push-option=merge_request.create -u origin feature", true},
+		{"create after a gh flag naming pr", "Bash", "gh --repo org/pr-tools pr create --fill", true},
+		{"create then checks", "Bash", "gh pr create --fill && gh pr checks --watch", true},
+		{"create then auto-merge", "Bash", "gh pr create --fill && gh pr merge --auto --squash", true},
+		{"glab mr new", "Bash", "glab mr new --fill", true},
+		{"gh inside sh -c single quotes", "Bash", "sh -c 'gh pr create --fill'", true},
+		{"gh pr new alias", "Bash", "gh pr new --fill", true},
+		// Accepted: the regex does not parse shell quoting, and agents rarely write this.
+		{"create inside quoted text", "Bash", "echo 'gh pr create' && gh pr view 5", true},
+		{"view or create", "Bash", "gh pr view --json url || gh pr create --fill", false},
+		{"glab view or create", "Bash", "glab mr view || glab mr create --fill", false},
+		{"other push option", "Bash", "git push -o ci.skip origin feature", false},
+		{"GitHub MCP review", "mcp__github__create_pull_request_review", map[string]any{"pull_number": 1}, false},
+		{"GitLab MCP note", "mcp__gitlab__create_merge_request_note", map[string]any{"merge_request_iid": 1}, false},
+		{"gh pr view", "Bash", "gh pr view 94", false},
+		{"gh pr checks", "Bash", "gh pr checks 94 --watch", false},
+		{"gh pr list", "Bash", map[string]any{"command": "gh pr list"}, false},
+		{"glab mr view", "Bash", "glab mr view 42", false},
+		{"another binary named gh-pr", "Bash", "git push | gh-pr create", false},
+		{"GitHub MCP get", "mcp__github__get_pull_request", map[string]any{"number": 1}, false},
+		{"no input", "Bash", nil, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.expected, CreatesPullRequest(tt.toolName, tt.toolInput))
+		})
+	}
+}
+
+func TestEnrichToolEventPRURLOnlyFromCreate(t *testing.T) {
+	resp := map[string]any{"stdout": "https://github.com/org/repo/pull/7\n"}
+
+	created := map[string]any{"tool_name": "Bash", "tool_input": "gh pr create --fill", "tool_response": resp}
+	EnrichToolEvent(created)
+	assert.Equal(t, "https://github.com/org/repo/pull/7", created["pr_url"])
+
+	viewed := map[string]any{"tool_name": "Bash", "tool_input": "gh pr view 7", "tool_response": resp}
+	EnrichToolEvent(viewed)
+	assert.NotContains(t, viewed, "pr_url")
+}
+
 func TestExtractIssueURL(t *testing.T) {
 	tests := []struct {
 		name     string

@@ -147,6 +147,16 @@ func TestPluginOptionSecure(t *testing.T) {
 	assert.Empty(t, Codex.PluginOptionSecure("MISSING"))
 }
 
+// An option the user never set reaches /open-session as the unexpanded
+// reference, which must count as unset so the next source is used.
+func TestPluginOptionIgnoresUnexpandedUserConfig(t *testing.T) {
+	t.Setenv("CLAUDE_PLUGIN_OPTION_OTLP_URL", "${user_config.OTLP_URL}")
+	t.Setenv("DASH0_OTLP_URL", "https://ingress.example.com")
+
+	assert.Empty(t, Claude.PluginOptionSecure("OTLP_URL"))
+	assert.Equal(t, "https://ingress.example.com", Claude.PluginOption("OTLP_URL"))
+}
+
 // The secure lookup must never read a DASH0_* variable: those are visible to
 // tool subprocesses the agent spawns.
 func TestPluginOptionSecureIgnoresDash0Env(t *testing.T) {

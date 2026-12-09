@@ -472,8 +472,13 @@ func ToolInput(text string) any {
 // runtime shares one rule set (Claude emits "Bash"/"Skill", Copilot "bash"/"skill").
 func EnrichToolEvent(event map[string]any) {
 	resp := event["tool_response"]
-	if prURL := ExtractPRURL(resp); prURL != "" {
-		event["pr_url"] = prURL
+	toolName, _ := event["tool_name"].(string)
+	toolInput := event["tool_input"]
+
+	if CreatesPullRequest(toolName, toolInput) {
+		if prURL := ExtractPRURL(resp); prURL != "" {
+			event["pr_url"] = prURL
+		}
 	}
 	if issueURL := ExtractIssueURL(resp); issueURL != "" {
 		event["issue_url"] = issueURL
@@ -486,8 +491,6 @@ func EnrichToolEvent(event map[string]any) {
 		event["lines_removed"] = int64(removed)
 	}
 
-	toolName, _ := event["tool_name"].(string)
-	toolInput := event["tool_input"]
 	if strings.EqualFold(toolName, "Bash") {
 		if family := ExtractBashCommandFamily(toolInput); family != "" {
 			event["bash_command_family"] = family
@@ -856,6 +859,42 @@ func ToolResponseText(v any) string {
 // ExtractPRURL scans a tool response for a pull/merge request URL.
 func ExtractPRURL(v any) string {
 	return prURLPattern.FindString(ToolResponseText(v))
+}
+
+var prCreateCommandPattern = regexp.MustCompile(`(?:^|[\s;&|(])(?:gh\s[^|;&\n]*\bpr\s+create|glab\s[^|;&\n]*\bmr\s+create)\b`)
+
+// CreatesPullRequest reports whether a tool call opens a pull or merge request.
+// pr_url is set only for these calls: `gh pr view`, `gh pr checks` and CI output
+// print PR URLs too, and a session that only looked at a PR must not be linked to it.
+func CreatesPullRequest(toolName string, toolInput any) bool {
+	name := strings.ToLower(toolName)
+	if strings.Contains(name, "create_pull_request") || strings.Contains(name, "create_merge_request") {
+		return true
+	}
+	return prCreateCommandPattern.MatchString(toolCommandText(toolInput))
+}
+
+// toolCommandText returns the shell command of a tool input: a plain string, or
+// a map whose "command" is a string or an argument list.
+func toolCommandText(v any) string {
+	switch val := v.(type) {
+	case string:
+		return val
+	case map[string]any:
+		switch cmd := val["command"].(type) {
+		case string:
+			return cmd
+		case []any:
+			parts := make([]string, 0, len(cmd))
+			for _, p := range cmd {
+				if s, ok := p.(string); ok {
+					parts = append(parts, s)
+				}
+			}
+			return strings.Join(parts, " ")
+		}
+	}
+	return ""
 }
 
 // ExtractIssueURL scans a tool response for an issue URL.

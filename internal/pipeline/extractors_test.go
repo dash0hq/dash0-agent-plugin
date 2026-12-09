@@ -60,6 +60,47 @@ func TestExtractPRURL(t *testing.T) {
 	}
 }
 
+func TestCreatesPullRequest(t *testing.T) {
+	tests := []struct {
+		name      string
+		toolName  string
+		toolInput any
+		expected  bool
+	}{
+		{"gh pr create", "Bash", "gh pr create --fill", true},
+		{"gh pr create after cd", "Bash", map[string]any{"command": "cd repo && gh pr create --title x"}, true},
+		{"gh with repo flag", "Bash", "gh -R org/repo pr create", true},
+		{"glab mr create", "Bash", "glab mr create --fill", true},
+		{"command as argument list", "shell", map[string]any{"command": []any{"gh", "pr", "create"}}, true},
+		{"GitHub MCP create", "mcp__github__create_pull_request", map[string]any{"title": "x"}, true},
+		{"GitLab MCP create", "mcp__gitlab__create_merge_request", map[string]any{"title": "x"}, true},
+		{"gh pr view", "Bash", "gh pr view 94", false},
+		{"gh pr checks", "Bash", "gh pr checks 94 --watch", false},
+		{"gh pr list", "Bash", map[string]any{"command": "gh pr list"}, false},
+		{"glab mr view", "Bash", "glab mr view 42", false},
+		{"create in a later pipeline stage of another binary", "Bash", "git push | gh-pr create", false},
+		{"GitHub MCP get", "mcp__github__get_pull_request", map[string]any{"number": 1}, false},
+		{"no input", "Bash", nil, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.expected, CreatesPullRequest(tt.toolName, tt.toolInput))
+		})
+	}
+}
+
+func TestEnrichToolEventPRURLOnlyFromCreate(t *testing.T) {
+	resp := map[string]any{"stdout": "https://github.com/org/repo/pull/7\n"}
+
+	created := map[string]any{"tool_name": "Bash", "tool_input": "gh pr create --fill", "tool_response": resp}
+	EnrichToolEvent(created)
+	assert.Equal(t, "https://github.com/org/repo/pull/7", created["pr_url"])
+
+	viewed := map[string]any{"tool_name": "Bash", "tool_input": "gh pr view 7", "tool_response": resp}
+	EnrichToolEvent(viewed)
+	assert.NotContains(t, viewed, "pr_url")
+}
+
 func TestExtractIssueURL(t *testing.T) {
 	tests := []struct {
 		name     string

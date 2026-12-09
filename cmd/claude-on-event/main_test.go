@@ -854,6 +854,38 @@ func TestPRURLSurvivesOmitIO(t *testing.T) {
 	assertStringAttr(t, toolSpan.Attributes, "dash0.gen_ai.vcs.pull_request.url", "https://github.com/dash0hq/dash0-agent-plugin/pull/94")
 }
 
+func TestPRURLNotSetWhenPRIsOnlyViewed(t *testing.T) {
+	dataDir := t.TempDir()
+	t.Setenv("CLAUDE_PLUGIN_DATA", dataDir)
+	srv, spans, _ := collectingServer(t)
+	t.Setenv("DASH0_OTLP_URL", srv.URL)
+
+	feed(t, `{"hook_event_name":"SessionStart","session_id":"sess-prview","model":"claude-sonnet-4-20250514"}`)
+	feed(t, `{"hook_event_name":"UserPromptSubmit","session_id":"sess-prview","prompt":"check the PR"}`)
+	feed(t, `{"hook_event_name":"PreToolUse","session_id":"sess-prview","tool_name":"Bash","tool_use_id":"tu-prview"}`)
+	feed(t, `{"hook_event_name":"PostToolUse","session_id":"sess-prview","tool_name":"Bash","tool_use_id":"tu-prview","tool_input":{"command":"gh pr view 94"},"tool_response":{"stdout":"title: fix\nurl: https://github.com/dash0hq/dash0-agent-plugin/pull/94\n","stderr":""}}`)
+
+	toolSpan := findSpan(*spans, "execute_tool")
+	require.NotNil(t, toolSpan)
+	assertAttrAbsent(t, toolSpan.Attributes, "dash0.gen_ai.vcs.pull_request.url")
+}
+
+func TestPRURLSetFromMCPCreatePullRequest(t *testing.T) {
+	dataDir := t.TempDir()
+	t.Setenv("CLAUDE_PLUGIN_DATA", dataDir)
+	srv, spans, _ := collectingServer(t)
+	t.Setenv("DASH0_OTLP_URL", srv.URL)
+
+	feed(t, `{"hook_event_name":"SessionStart","session_id":"sess-prmcp","model":"claude-sonnet-4-20250514"}`)
+	feed(t, `{"hook_event_name":"UserPromptSubmit","session_id":"sess-prmcp","prompt":"open a PR"}`)
+	feed(t, `{"hook_event_name":"PreToolUse","session_id":"sess-prmcp","tool_name":"mcp__github__create_pull_request","tool_use_id":"tu-prmcp"}`)
+	feed(t, `{"hook_event_name":"PostToolUse","session_id":"sess-prmcp","tool_name":"mcp__github__create_pull_request","tool_use_id":"tu-prmcp","tool_input":{"title":"fix"},"tool_response":"{\"html_url\":\"https://github.com/dash0hq/dash0-agent-plugin/pull/95\"}"}`)
+
+	toolSpan := findSpan(*spans, "execute_tool")
+	require.NotNil(t, toolSpan)
+	assertStringAttr(t, toolSpan.Attributes, "dash0.gen_ai.vcs.pull_request.url", "https://github.com/dash0hq/dash0-agent-plugin/pull/95")
+}
+
 func TestCommitSHAExtractedOnToolSpan(t *testing.T) {
 	dataDir := t.TempDir()
 	t.Setenv("CLAUDE_PLUGIN_DATA", dataDir)

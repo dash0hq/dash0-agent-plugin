@@ -86,7 +86,9 @@ func TestCreatesPullRequest(t *testing.T) {
 		{"create then auto-merge", "Bash", "gh pr create --fill && gh pr merge --auto --squash", true},
 		{"glab mr new", "Bash", "glab mr new --fill", true},
 		{"gh inside sh -c single quotes", "Bash", "sh -c 'gh pr create --fill'", true},
-		{"gh pr new is not a gh command", "Bash", "gh pr new", false},
+		{"gh pr new alias", "Bash", "gh pr new --fill", true},
+		// Accepted: the regex does not parse shell quoting, and agents rarely write this.
+		{"create inside quoted text", "Bash", "echo 'gh pr create' && gh pr view 5", true},
 		{"view or create", "Bash", "gh pr view --json url || gh pr create --fill", false},
 		{"glab view or create", "Bash", "glab mr view || glab mr create --fill", false},
 		{"other push option", "Bash", "git push -o ci.skip origin feature", false},

@@ -862,7 +862,7 @@ func ExtractPRURL(v any) string {
 }
 
 var (
-	prSubcommandPattern = regexp.MustCompile("(?:^|[\\s;&|(/\\\\'\"`])(?:gh(?:\\.exe)?\\s[^|;&\\n]*?\\bpr|(glab)(?:\\.exe)?\\s[^|;&\\n]*?\\bmr)\\s+([a-z][a-z-]*)")
+	prSubcommandPattern = regexp.MustCompile("(?:^|[\\s;&|(/\\\\'\"`])(?:gh(?:\\.exe)?\\s[^|;&\\n]*?\\bpr|glab(?:\\.exe)?\\s[^|;&\\n]*?\\bmr)\\s+([a-z][a-z-]*)")
 	mrPushOptionPattern = regexp.MustCompile(`\bgit\s[^|;&\n]*\bpush\b[^|;&\n]*(?:-o\s*|--push-option[=\s])merge_request\.create\b`)
 )
 
@@ -889,8 +889,7 @@ func CreatesPullRequest(toolName string, toolInput any) bool {
 	if first == nil {
 		return false
 	}
-	isGlab, sub := first[1] != "", first[2]
-	return sub == "create" || (isGlab && sub == "new")
+	return first[1] == "create" || first[1] == "new"
 }
 
 // toolCommandText returns the shell command of a tool input: a plain string, or

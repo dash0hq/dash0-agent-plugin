@@ -149,7 +149,13 @@ func (h Harness) AgentName() string {
 // only through this prefixed form, never through a DASH0_* variable, so they do
 // not leak into environments the agent hands to tool subprocesses.
 func (h Harness) PluginOptionSecure(key string) string {
-	return os.Getenv(h.EnvPrefix + "_PLUGIN_OPTION_" + key)
+	v := os.Getenv(h.EnvPrefix + "_PLUGIN_OPTION_" + key)
+	// Claude's /open-session passes ${user_config.KEY} into this variable, and
+	// Claude Code leaves the reference as literal text when the option is unset.
+	if strings.HasPrefix(v, "${user_config.") {
+		return ""
+	}
+	return v
 }
 
 // PluginOption reads <EnvPrefix>_PLUGIN_OPTION_<key>, falling back to the

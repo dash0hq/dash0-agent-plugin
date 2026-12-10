@@ -19,7 +19,7 @@ Set-StrictMode -Version 2.0
 $ErrorActionPreference = 'Stop'
 
 $Agent = 'pi'
-$Version = '0.1.34'
+$Version = '0.1.35'
 
 # Where the downloaded binary lives, matching internal/harness and the shell.
 if ($env:PI_PLUGIN_DATA) {

@@ -11,10 +11,10 @@ Prints the Dash0 session URL and opens it in the browser.
 1. Get the session URL by running:
 
 ```bash
-echo '{"session_id": "<current_session_id>"}' | CLAUDE_PLUGIN_OPTION_OTLP_URL='${user_config.OTLP_URL}' CLAUDE_PLUGIN_OPTION_DATASET='${user_config.DATASET}' "${CLAUDE_PLUGIN_ROOT}/claude-on-event.sh" session-url
+echo '{"session_id": "${CLAUDE_SESSION_ID}"}' | CLAUDE_PLUGIN_OPTION_OTLP_URL='${user_config.OTLP_URL}' CLAUDE_PLUGIN_OPTION_DATASET='${user_config.DATASET}' "${CLAUDE_PLUGIN_ROOT}/claude-on-event.sh" session-url
 ```
 
-Replace `<current_session_id>` with the session ID from `$CLAUDE_SESSION_ID`. Run the rest of the command exactly as written.
+Run the command exactly as written.
 
 2. Print the URL to the user.
 

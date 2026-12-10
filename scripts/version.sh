@@ -30,7 +30,7 @@ die() { echo "::error::$1" >&2; exit 1; }
 # The Copilot marketplace pins the marketplace and its plugin entry separately;
 # both move together. Every other manifest carries one "version" key.
 MANIFESTS=(
-  .claude-plugin/plugin.json
+  claude/.claude-plugin/plugin.json
   .cursor-plugin/plugin.json
   .codex-plugin/plugin.json
   copilot/plugin.json
@@ -183,7 +183,7 @@ next() {
   case "$part" in patch|minor|major) ;; *) die "expected patch, minor or major" ;; esac
 
   latest=$(latest)
-  pinned="${PINNED:-$(jq -r '.version' .claude-plugin/plugin.json)}"
+  pinned="${PINNED:-$(jq -r '.version' claude/.claude-plugin/plugin.json)}"
   [ "$pinned" = "$latest" ] || die "the manifests pin $pinned but the newest published release is v$latest — they must match before preparing a new version. If v$pinned was merged or tagged but never published, finish that release rather than bumping past it."
 
   IFS=. read -r major minor patch <<<"$latest"

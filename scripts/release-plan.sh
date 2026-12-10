@@ -15,7 +15,7 @@
 #   BUMP        inputs.bump        — patch | minor | major
 #   IN_VERSION  inputs.version     — optional exact version
 #   REF_NAME    github.ref_name    — the branch dispatched from
-#   PINNED      the version in .claude-plugin/plugin.json (defaults to reading it)
+#   PINNED      the version in claude/.claude-plugin/plugin.json (defaults to reading it)
 
 set -euo pipefail
 
@@ -25,7 +25,7 @@ DRY_RUN="${DRY_RUN:-false}"
 BUMP="${BUMP:-patch}"
 IN_VERSION="${IN_VERSION:-}"
 REF_NAME="${REF_NAME:-}"
-PINNED="${PINNED:-$(jq -r '.version' .claude-plugin/plugin.json)}"
+PINNED="${PINNED:-$(jq -r '.version' claude/.claude-plugin/plugin.json)}"
 
 die() { echo "::error::$1" >&2; exit 1; }
 

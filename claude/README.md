@@ -1,10 +1,19 @@
 # Claude Code source — developer reference
 
-This directory holds everything shipped to Claude Code — the bootstrap wrapper
-(`claude-on-event.sh`), the hook registration (`hooks.json`, declared as the
-`hooks` path in `.claude-plugin/plugin.json`), slash commands, skills, and the
-diagnostic scripts the commands invoke (`tools/`). This file is the developer
-reference: how to build and run local changes.
+This directory is the Claude Code plugin: its root is `${CLAUDE_PLUGIN_ROOT}`, and
+nothing outside it ships. It holds the manifest (`.claude-plugin/plugin.json`)
+and listing icon, the bootstrap wrapper (`claude-on-event.sh`), the hook
+registration (`hooks.json`, declared as the manifest's `hooks` path), slash
+commands, skills, and the diagnostic scripts the commands invoke (`tools/`).
+Marketplaces install it as a `git-subdir` source with `path: "claude"`. This file
+is the developer reference: how to build and run local changes.
+
+Install it from the Dash0 marketplace:
+
+```
+/plugin marketplace add dash0hq/claude-marketplace
+/plugin install dash0-agent-plugin@dash0
+```
 
 End-user install / configure / uninstall docs live in
 [.claude-plugin/README.md](../.claude-plugin/README.md). Releasing is shared
@@ -17,7 +26,7 @@ bootstrap resolves so nothing is downloaded from GitHub Releases:
 
 ```bash
 # Test locally without marketplace
-claude --plugin-dir /path/to/dash0-agent-plugin
+claude --plugin-dir /path/to/dash0-agent-plugin/claude
 
 # Build the binary locally (instead of downloading from GitHub Releases)
 VERSION=$(grep '^VERSION=' claude/claude-on-event.sh | cut -d'"' -f2)

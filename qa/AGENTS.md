@@ -17,7 +17,7 @@ One writer per directory, so a hand edit in the wrong place gets overwritten or 
 
 ## Eight runtimes
 
-Specs target Claude Code, Codex, GitHub Copilot CLI, Cursor, OpenCode, Amp, Pi or the GitHub Copilot app,
+Specs target Claude Code, Codex, GitHub Copilot CLI, Grok Build, OpenCode, Amp, Pi or the GitHub Copilot app,
 and say which in their `runtime:` frontmatter. Each has its own driver, its own second channel, and its
 own limits on what a run can prove. `## Runtimes` in [setup.md](setup.md) is the table; read it
 before running or writing anything, and never carry a result from one runtime over to another. The
@@ -34,12 +34,12 @@ Copilot's own OpenTelemetry file — is also the plugin's input. Agreement there
 copy, not a correct measurement. Read `## The one thing to know before reading any spec here` in
 [specs/copilot](specs/copilot/README.md).
 
-**Cursor.** Its headless mode fires no `afterAgentResponse`, so the driver types into an interactive
-terminal and reads turn completion out of the recording. And its second channel, Cursor's own
+**Grok Build.** Its headless mode fires no `afterAgentResponse`, so the driver types into an interactive
+terminal and reads turn completion out of the recording. And its second channel, Grok Build's own
 transcript, carries no token count at all: usage exists only in the hook payload, which is the
-plugin's input. So a cursor run can prove that a token count is *scoped* correctly and never that it
+plugin's input. So a grok-build run can prove that a token count is *scoped* correctly and never that it
 is correct. Read `## The two things to know before reading any spec here` in
-[specs/cursor](specs/cursor/README.md).
+[specs/grok-build](specs/grok-build/README.md).
 
 **OpenCode.** It has no hooks, so there is no recorder and no `hooks` column: the plugin reads
 the V2 event stream, and the independent record is `opencode session export`. Read `### OpenCode` under
@@ -66,7 +66,7 @@ Read [specs/pi](specs/pi/README.md).
 ## Findings
 
 Report spec failures that are unaddressed in `findings/`. Four are open today:
-[cursor-subagent-work-produces-no-span](findings/cursor-subagent-work-produces-no-span.md),
+[grok-build-subagent-work-produces-no-span](findings/grok-build-subagent-work-produces-no-span.md),
 [amp-server-side-tools-produce-no-span](findings/amp-server-side-tools-produce-no-span.md),
 [amp-mcp-calls-run-inside-code-exec](findings/amp-mcp-calls-run-inside-code-exec.md) and
 [pi-background-subagent-is-outside-the-parent-trace](findings/pi-background-subagent-is-outside-the-parent-trace.md).

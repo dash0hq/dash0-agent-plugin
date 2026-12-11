@@ -158,7 +158,7 @@ func TestIdentitySpanAttributesOmitIdentityFallback(t *testing.T) {
 
 // TestIdentityEmittedOutsideGitRepository guards the behavior that used to be
 // implicit in vcs.Detect returning user fields: identity must survive when
-// there is no repository at all. Cursor spawns hooks with a CWD that isn't
+// there is no repository at all. Grok Build spawns hooks with a CWD that isn't
 // always a working tree, and the user is still the user.
 func TestIdentityEmittedOutsideGitRepository(t *testing.T) {
 	t.Chdir(t.TempDir())

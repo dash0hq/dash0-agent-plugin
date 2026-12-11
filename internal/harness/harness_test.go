@@ -402,10 +402,15 @@ func writeConfig(t *testing.T, dir string, h Harness, body string) string {
 
 func TestConfigDirIsSetForEveryAgent(t *testing.T) {
 	for label, h := range map[string]Harness{
-		"Claude": Claude, "Cursor": Cursor, "Codex": Codex, "Copilot": Copilot,
+		"Claude": Claude, "Codex": Codex, "Copilot": Copilot,
 	} {
 		assert.Equal(t, "."+h.DataSubdir, h.ConfigDir, "%s.ConfigDir", label)
 	}
+	// Grok Build kept Cursor's config dir, which the desktop app still reads.
+	assert.Equal(t, "grok-build", GrokBuild.DataSubdir)
+	assert.Equal(t, ".cursor", GrokBuild.ConfigDir)
+	assert.Equal(t, "GROK_BUILD", GrokBuild.EnvPrefix)
+	assert.Equal(t, "grok-build", GrokBuild.HarnessName())
 	// V2's state namespace is deliberately distinct from OpenCode's config dir.
 	assert.Equal(t, "opencode-v2", OpenCodeV2.DataSubdir)
 	assert.Equal(t, ".opencode-v2", OpenCodeV2.ConfigDir)
@@ -414,6 +419,32 @@ func TestConfigDirIsSetForEveryAgent(t *testing.T) {
 	assert.Equal(t, ".pi", Pi.ConfigDir)
 	assert.Equal(t, "PI", Pi.EnvPrefix)
 	assert.Equal(t, "pi", Pi.HarnessName())
+}
+
+// Settings exported under the pre-rename CURSOR_ prefix keep applying, so an
+// upgrade does not silently drop a token or an omit_user_info opt-in. The new
+// prefix wins when both are set.
+func TestGrokBuildReadsTheLegacyCursorPrefix(t *testing.T) {
+	t.Setenv("GROK_BUILD_PLUGIN_OPTION_OMIT_USER_INFO", "")
+	t.Setenv("CURSOR_PLUGIN_OPTION_OMIT_USER_INFO", "true")
+	assert.True(t, GrokBuild.PluginOptionBool("OMIT_USER_INFO"))
+
+	t.Setenv("CURSOR_PLUGIN_OPTION_AUTH_TOKEN", "old")
+	t.Setenv("GROK_BUILD_PLUGIN_OPTION_AUTH_TOKEN", "")
+	assert.Equal(t, "old", GrokBuild.PluginOptionSecure("AUTH_TOKEN"))
+	t.Setenv("GROK_BUILD_PLUGIN_OPTION_AUTH_TOKEN", "new")
+	assert.Equal(t, "new", GrokBuild.PluginOptionSecure("AUTH_TOKEN"))
+
+	t.Setenv("GROK_BUILD_PLUGIN_DATA", "")
+	t.Setenv("CURSOR_PLUGIN_DATA", "/from/cursor")
+	t.Setenv("DASH0_PLUGIN_DATA", "/from/dash0")
+	dir, err := GrokBuild.DataDir()
+	require.NoError(t, err)
+	assert.Equal(t, "/from/cursor", dir)
+
+	t.Setenv("CODEX_PLUGIN_OPTION_DATASET", "")
+	t.Setenv("CURSOR_PLUGIN_OPTION_DATASET", "cursor-only")
+	assert.NotEqual(t, "cursor-only", Codex.PluginOptionSecure("DATASET"))
 }
 
 func TestPluginOptionFallsBackToTheConfigFile(t *testing.T) {
@@ -552,12 +583,12 @@ func TestEnabled(t *testing.T) {
 }
 
 func TestEveryAgentReadsItsOwnConfigDir(t *testing.T) {
-	for _, h := range []Harness{Claude, Cursor, Codex, Copilot, OpenCodeV2, Amp, Pi} {
+	for _, h := range []Harness{Claude, GrokBuild, Codex, Copilot, OpenCodeV2, Amp, Pi} {
 		t.Run(h.Name, func(t *testing.T) {
 			chdirTo(t, writeConfig(t, t.TempDir(), h, "---\ndataset: mine\n---\n"))
 			assert.Equal(t, "mine", h.PluginOption("DATASET"))
 
-			for _, other := range []Harness{Claude, Cursor, Codex, Copilot, OpenCodeV2, Amp, Pi} {
+			for _, other := range []Harness{Claude, GrokBuild, Codex, Copilot, OpenCodeV2, Amp, Pi} {
 				if other.ConfigDir == h.ConfigDir {
 					continue
 				}
@@ -578,7 +609,7 @@ func chdirTo(t *testing.T, dir string) {
 }
 
 // The first load fixes every value for the life of the process, so a later chdir
-// cannot change an answer. Codex, Copilot and Cursor chdir into the event's
+// cannot change an answer. Codex, Copilot and Grok Build chdir into the event's
 // workspace after the opt-out check, and without this a project file's
 // `enabled: false` was read from one directory and every other value from
 // another.

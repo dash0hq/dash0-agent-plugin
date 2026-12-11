@@ -297,7 +297,7 @@ if ($SourceDir) {
 
   # index.ts comes from the tagged ref rather than the release: it is source, not
   # a build artifact, and the tag carries the exact copy the helper was built
-  # with. Same mechanism install-cursor.sh uses for its plugin files.
+  # with. Same mechanism install-grok-build.sh uses for its plugin files.
   Write-Info 'downloading index.ts...'
   $IndexTmp = "$IndexPath.tmp.$PID"
   & curl.exe -fsS -L -o $IndexTmp "$RawBase/amp/index.ts"

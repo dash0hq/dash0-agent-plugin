@@ -129,7 +129,7 @@ If policy forbids plaintext credentials at rest, there are two alternatives:
 
 Keep `TEAM_NAME` out of the payload. Managed values cannot be overridden, so setting it centrally tags every developer with the same team and leaves nobody able to correct it. Omitting it is safe: `pluginConfigs` merges per key, so the payload above still lets each developer's own `TEAM_NAME` through.
 
-Per-developer values come from `team_name:` in `~/.claude/dash0-agent-plugin.local.md` or the `DASH0_TEAM_NAME` environment variable. The environment variable is the portable one, being the only form the Cursor, Codex, and Copilot runtimes read; the config file works even where no shell environment is inherited, as with Claude Desktop.
+Per-developer values come from `team_name:` in `~/.claude/dash0-agent-plugin.local.md` or the `DASH0_TEAM_NAME` environment variable. The environment variable is the portable one, being the only form the Grok Build, Codex, and Copilot runtimes read; the config file works even where no shell environment is inherited, as with Claude Desktop.
 
 Distributing those per-user values is an enterprise concern the plugin cannot solve. Whichever system already tracks team membership has to write the file or export the variable, and run again when someone moves teams. One trap: the project-level and user-level config files do not merge, so a repository containing `.claude/dash0-agent-plugin.local.md` makes a provisioned team name disappear for anyone working in that repo.
 
@@ -304,7 +304,7 @@ A keychain item is addressed by two labels you invent when storing it — a **se
 
 3. Verify on one machine before rolling out: open **Keychain Access**, search for `dash0-auth-token`, and check that the item's **Account** is `dash0`. If no item shows up under those labels, the plugin will not find the token either.
 
-A successful lookup takes precedence over an inline `AUTH_TOKEN`. macOS only, and Claude Code only — Cursor, Codex, and Copilot read the token from `dash0-agent-plugin.local.md` in plaintext.
+A successful lookup takes precedence over an inline `AUTH_TOKEN`. macOS only, and Claude Code only — Grok Build, Codex, and Copilot read the token from `dash0-agent-plugin.local.md` in plaintext.
 
 ## Privacy defaults
 

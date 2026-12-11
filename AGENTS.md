@@ -8,7 +8,7 @@ before changing package ownership or event processing, and
 ## Before changing code
 
 - Read the developer README for the affected runtime: [Claude](claude/README.md),
-  [Cursor](cursor/README.md), [Codex](codex/README.md), [Copilot](copilot/README.md),
+  [Grok Build (formerly Cursor)](grok-build/README.md), [Codex](codex/README.md), [Copilot](copilot/README.md),
   [OpenCode V2](opencode-v2/README.md), [Copilot app](copilot-app/README.md),
   [Amp](amp/README.md), or [Pi](pi/README.md).
 - Keep runtime payload translation in `internal/source/<runtime>/`, hook I/O and

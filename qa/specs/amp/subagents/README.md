@@ -20,7 +20,7 @@ produce no parent/child relationship for a trace to carry.
 
 The other four runtimes each have specs here because each has a spawn tool and
 each gets it at least partly wrong — see
-[../../cursor/subagents](../../cursor/subagents/README.md), whose subagent work
+[../../grok-build/subagents](../../grok-build/subagents/README.md), whose subagent work
 reaches no span at all. There is no amp equivalent to get wrong.
 
 **Re-check this before trusting it.** The tool list is Amp's and it moves. If

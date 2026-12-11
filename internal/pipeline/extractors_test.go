@@ -75,7 +75,7 @@ func TestCreatesPullRequest(t *testing.T) {
 		{"GitHub MCP create", "mcp__github__create_pull_request", map[string]any{"title": "x"}, true},
 		{"GitLab MCP create", "mcp__gitlab__create_merge_request", map[string]any{"title": "x"}, true},
 		{"camelCase MCP create", "mcp__bitbucket__createPullRequest", map[string]any{"title": "x"}, true},
-		{"Cursor MCP create", "create_pull_request", map[string]any{"title": "x"}, true},
+		{"Grok Build MCP create", "create_pull_request", map[string]any{"title": "x"}, true},
 		{"path-qualified gh", "Bash", "/opt/homebrew/bin/gh pr create --fill", true},
 		{"gh inside bash -c", "Bash", `bash -c "gh pr create --fill"`, true},
 		{"gh.exe on Windows", "Bash", `gh.exe pr create --fill`, true},
@@ -354,7 +354,7 @@ func TestEnrichToolEventMCPServer(t *testing.T) {
 		{"Desktop connector with hook object", "mcp__b47efb4c-8952-4746-9962-e2b441b291ba__whoami", desktopHookServer, "claude.ai connector"},
 		{"UUID server without hook object stays unnamed", "mcp__b47efb4c-8952-4746-9962-e2b441b291ba__whoami", nil, nil},
 		{"hook object on a non-MCP tool name", "whoami", map[string]any{"name": "linear", "source": "plugin"}, "linear"},
-		{"source-set placeholder survives", "run_terminal_cmd", "cursor", "cursor"},
+		{"source-set placeholder survives", "run_terminal_cmd", "grok-build", "grok-build"},
 		{"unusable hook object is dropped", "Bash", map[string]any{"source": "sdk"}, nil},
 	}
 	for _, tt := range tests {

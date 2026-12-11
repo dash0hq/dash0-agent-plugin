@@ -20,7 +20,7 @@ var frontmatter = regexp.MustCompile(`(?s)\A---\n(.*?)\n---\n`)
 
 // skillManifests lists every plugin manifest that declares a skills directory.
 // A manifest's "skills" value resolves against base, which is the repository
-// root for Cursor and the package directory for Copilot. The Copilot app
+// root for Grok Build and the package directory for Copilot. The Copilot app
 // extension has no manifest — extension.mjs hands its skills directory to
 // joinSession — so its entry leaves manifest empty and base is that directory.
 // Claude's manifest sets no "skills" key either: the plugin is the claude/
@@ -32,7 +32,7 @@ var skillManifests = []struct {
 	base     string
 }{
 	{"claude", "", "claude/skills"},
-	{"cursor", ".cursor-plugin/plugin.json", "."},
+	{"grok-build", ".cursor-plugin/plugin.json", "."},
 	{"copilot", "copilot/plugin.json", "copilot"},
 	{"copilot-app", "", "copilot-app/skills"},
 	// Amp has no manifest either: index.ts calls registerSkill with a path

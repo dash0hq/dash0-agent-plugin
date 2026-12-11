@@ -1,7 +1,7 @@
 {
   "name": "dash0-agent-plugin",
   "version": "0.1.35",
-  "description": "OpenTelemetry observability for Cursor sessions. Captures prompts, tool calls, MCP calls, and subagent activity as OTel traces.",
+  "description": "OpenTelemetry observability for Grok Build (formerly Cursor) sessions. Captures prompts, tool calls, MCP calls, and subagent activity as OTel traces.",
   "author": {
     "name": "Dash0"
   },
@@ -9,6 +9,6 @@
   "repository": "https://github.com/dash0hq/dash0-agent-plugin",
   "license": "Apache-2.0",
   "keywords": ["observability", "tracing", "opentelemetry", "dash0", "otel"],
-  "skills": "./cursor/skills/",
+  "skills": "./grok-build/skills/",
   "commands": []
 }

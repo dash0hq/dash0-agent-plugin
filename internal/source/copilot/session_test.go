@@ -91,7 +91,7 @@ func TestSweepOldSessionDirsSkipsTheDirsThisPluginOwns(t *testing.T) {
 
 // TestSweepOldSessionDirsLeavesAnotherRuntimeAlone covers a shared data root.
 //
-// DASH0_PLUGIN_DATA is a documented override that Cursor, Codex and Copilot all
+// DASH0_PLUGIN_DATA is a documented override that Grok Build, Codex and Copilot all
 // resolve to, with no per-runtime subdirectory beneath it, so under it one
 // directory holds every runtime's sessions. pipeline.Process writes events.jsonl
 // for all of them, which makes the activity rule alone unable to tell whose

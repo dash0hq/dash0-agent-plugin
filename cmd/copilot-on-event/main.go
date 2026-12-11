@@ -137,7 +137,7 @@ func run() error {
 
 	// On a turn boundary, recover the whole turn from the native-OTel file:
 	// usage/model/response are attached to the Stop event before pipeline.Process
-	// (the Cursor pattern; transcript_path is intentionally absent, so the
+	// (the Grok Build pattern; transcript_path is intentionally absent, so the
 	// pipeline's Claude-transcript reader is skipped), and the turn's tool calls
 	// are emitted as spans after Process. The trace context must be captured
 	// BEFORE Process — the Stop branch clears it.

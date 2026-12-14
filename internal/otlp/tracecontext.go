@@ -50,7 +50,7 @@ func SaveTraceContext(ctx TraceContext, dataDir string) error {
 // what it read before the earlier one landed — leaving the turn without the
 // TraceID it needs to emit.
 func UpdateTraceContext(dataDir string, mutate func(ctx *TraceContext)) error {
-	release := acquireLock(filepath.Join(dataDir, traceContextLockFile))
+	release := AcquireLock(filepath.Join(dataDir, traceContextLockFile))
 	defer release()
 
 	ctx, _ := LoadTraceContext(dataDir)
@@ -61,7 +61,7 @@ func UpdateTraceContext(dataDir string, mutate func(ctx *TraceContext)) error {
 	return SaveTraceContext(*ctx, dataDir)
 }
 
-// acquireLock takes an exclusive cross-process lock on path and returns its
+// AcquireLock takes an exclusive cross-process lock on path and returns its
 // release. O_CREATE|O_EXCL is atomic on both POSIX and Windows and needs no
 // dependency.
 //
@@ -69,7 +69,7 @@ func UpdateTraceContext(dataDir string, mutate func(ctx *TraceContext)) error {
 // cannot be taken — budget spent, or an unwritable directory — the caller
 // proceeds unlocked rather than hanging. SessionEnd removes the session
 // directory, so a lock orphaned by a killed hook cannot outlive the session.
-func acquireLock(path string) (release func()) {
+func AcquireLock(path string) (release func()) {
 	nothingToRelease := func() {}
 	deadline := time.Now().Add(lockAcquireBudget)
 
@@ -100,10 +100,12 @@ func writeContextFile(path string, ctx TraceContext) error {
 	if err != nil {
 		return err
 	}
-	return writeFileAtomically(path, data)
+	return WriteFileAtomically(path, data)
 }
 
-func writeFileAtomically(path string, data []byte) error {
+// WriteFileAtomically writes data to path through a temporary file renamed over
+// it, so a concurrent reader sees the whole old file or the whole new one.
+func WriteFileAtomically(path string, data []byte) error {
 	// Same directory as the target, so the rename cannot cross a filesystem
 	// boundary. The pid keeps concurrent writers off each other's temp file.
 	tmp := fmt.Sprintf("%s.tmp.%d", path, os.Getpid())
@@ -189,7 +191,7 @@ func MarkAgentTraceContextConsumed(dataDir, agentID string) error {
 	if err != nil {
 		return err
 	}
-	return writeFileAtomically(path, nil)
+	return WriteFileAtomically(path, nil)
 }
 
 // AgentTraceContextConsumed reports whether SubagentStop has consumed the
@@ -244,7 +246,7 @@ func SaveToolModel(dataDir, traceID, actorID, model string) error {
 	if err != nil {
 		return err
 	}
-	return writeFileAtomically(path, data)
+	return WriteFileAtomically(path, data)
 }
 
 // LoadToolModel reads the model cached for one trace actor. A missing cache

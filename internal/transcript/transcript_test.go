@@ -1238,3 +1238,131 @@ func TestSubagentPath(t *testing.T) {
 		assert.Empty(t, SubagentPath(sessionTranscript, "sess-1", "../../a1"))
 	})
 }
+
+func TestReadUnreportedUsageCountsAStreamedCallOnceWithTheLastEntry(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "transcript.jsonl")
+	writeTranscript(t, path, []string{
+		`{"type":"user","message":{"role":"user","content":"go"}}`,
+		`{"type":"assistant","message":{"id":"msg_a","role":"assistant","content":[{"type":"thinking","thinking":"..."}],"usage":{"input_tokens":5,"output_tokens":1,"cache_creation_input_tokens":300,"cache_read_input_tokens":900,"cache_creation":{"ephemeral_5m_input_tokens":100,"ephemeral_1h_input_tokens":200}}}}`,
+		`{"type":"assistant","message":{"id":"msg_a","role":"assistant","content":[{"type":"text","text":"hi"}],"usage":{"input_tokens":5,"output_tokens":80,"cache_creation_input_tokens":300,"cache_read_input_tokens":900,"cache_creation":{"ephemeral_5m_input_tokens":100,"ephemeral_1h_input_tokens":200}}}}`,
+	})
+
+	reported := Reported{}
+	usage, err := ReadUnreportedUsage(path, reported)
+	require.NoError(t, err)
+	require.NotNil(t, usage)
+	assert.Equal(t, Usage{InputTokens: 5, OutputTokens: 80, CacheCreationInputTokens: 300, CacheReadInputTokens: 900,
+		CacheCreation5mInputTokens: 100, CacheCreation1hInputTokens: 200}, *usage)
+
+	again, err := ReadUnreportedUsage(path, reported)
+	require.NoError(t, err)
+	assert.Nil(t, again, "a second read of the same file has nothing new")
+}
+
+// Reports every call regardless of user entries in between: a compaction
+// summary, a typed mid-turn message or an interrupt marker is not a reason to
+// forget the calls before it.
+func TestReadUnreportedUsageIgnoresTurnBoundaries(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "transcript.jsonl")
+	writeTranscript(t, path, []string{
+		`{"type":"user","message":{"role":"user","content":"go"}}`,
+		`{"type":"assistant","message":{"id":"msg_1","role":"assistant","content":[],"usage":{"input_tokens":1,"output_tokens":10}}}`,
+		`{"type":"user","isCompactSummary":true,"message":{"role":"user","content":"This session is being continued from a previous conversation"}}`,
+		`{"type":"assistant","message":{"id":"msg_2","role":"assistant","content":[],"usage":{"input_tokens":1,"output_tokens":20}}}`,
+		`{"type":"user","message":{"role":"user","content":[{"type":"text","text":"[Request interrupted by user]"}]}}`,
+		`{"type":"user","message":{"role":"user","content":"next"}}`,
+		`{"type":"assistant","message":{"id":"msg_3","role":"assistant","content":[],"usage":{"input_tokens":1,"output_tokens":30}}}`,
+	})
+
+	usage, err := ReadUnreportedUsage(path, Reported{})
+	require.NoError(t, err)
+	require.NotNil(t, usage)
+	assert.Equal(t, int64(3), usage.InputTokens)
+	assert.Equal(t, int64(60), usage.OutputTokens)
+}
+
+// A flush can land between a call's streamed entries. The next read reports
+// only what the call grew by, so the call's last entry is what is billed in
+// total.
+func TestReadUnreportedUsageReportsTheGrowthOfAPartlyReadCall(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "transcript.jsonl")
+	writeTranscript(t, path, []string{
+		`{"type":"assistant","message":{"id":"msg_a","role":"assistant","content":[{"type":"thinking","thinking":"..."}],"usage":{"input_tokens":5,"output_tokens":2,"cache_read_input_tokens":900}}}`,
+	})
+	reported := Reported{}
+	first, err := ReadUnreportedUsage(path, reported)
+	require.NoError(t, err)
+	require.NotNil(t, first)
+	assert.Equal(t, int64(2), first.OutputTokens)
+
+	writeTranscript(t, path, []string{
+		`{"type":"assistant","message":{"id":"msg_a","role":"assistant","content":[{"type":"thinking","thinking":"..."}],"usage":{"input_tokens":5,"output_tokens":2,"cache_read_input_tokens":900}}}`,
+		`{"type":"assistant","message":{"id":"msg_a","role":"assistant","content":[{"type":"text","text":"done"}],"usage":{"input_tokens":5,"output_tokens":75,"cache_read_input_tokens":900}}}`,
+	})
+	second, err := ReadUnreportedUsage(path, reported)
+	require.NoError(t, err)
+	require.NotNil(t, second)
+	assert.Equal(t, Usage{OutputTokens: 73}, *second, "input and cache were already reported; only the output grew")
+}
+
+// Replayed history (the same call re-appended after a continuation) carries the
+// original usage and adds nothing.
+func TestReadUnreportedUsageSkipsReplayedHistory(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "transcript.jsonl")
+	old := `{"type":"assistant","message":{"id":"msg_old","role":"assistant","content":[],"usage":{"input_tokens":2,"output_tokens":1000,"cache_read_input_tokens":900000}}}`
+	writeTranscript(t, path, []string{`{"type":"user","message":{"role":"user","content":"first"}}`, old})
+	reported := Reported{}
+	_, err := ReadUnreportedUsage(path, reported)
+	require.NoError(t, err)
+
+	writeTranscript(t, path, []string{
+		`{"type":"user","message":{"role":"user","content":"first"}}`, old,
+		`{"type":"user","message":{"role":"user","content":"second"}}`,
+		`{"type":"assistant","message":{"id":"msg_new","role":"assistant","content":[],"usage":{"input_tokens":1,"output_tokens":20}}}`,
+		`{"type":"user","message":{"role":"user","content":[{"tool_use_id":"toolu_old","type":"tool_result","content":"old"}]}}`,
+		old,
+	})
+	usage, err := ReadUnreportedUsage(path, reported)
+	require.NoError(t, err)
+	require.NotNil(t, usage)
+	assert.Equal(t, Usage{InputTokens: 1, OutputTokens: 20}, *usage)
+}
+
+// Entries with neither a message id nor a request id get a key scoped to their
+// file, so a sub-agent transcript sharing the session's ledger does not collide
+// with the main one.
+func TestReadUnreportedUsageScopesSyntheticKeysToTheFile(t *testing.T) {
+	dir := t.TempDir()
+	main := filepath.Join(dir, "main.jsonl")
+	sub := filepath.Join(dir, "agent-1.jsonl")
+	entry := `{"type":"assistant","message":{"role":"assistant","content":[],"usage":{"input_tokens":1,"output_tokens":7}}}`
+	writeTranscript(t, main, []string{entry})
+	writeTranscript(t, sub, []string{entry})
+
+	reported := Reported{}
+	a, err := ReadUnreportedUsage(main, reported)
+	require.NoError(t, err)
+	b, err := ReadUnreportedUsage(sub, reported)
+	require.NoError(t, err)
+	require.NotNil(t, a)
+	require.NotNil(t, b)
+	assert.Equal(t, int64(7), b.OutputTokens)
+}
+
+func TestReadUnreportedUsageSumsFallbackIterations(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "transcript.jsonl")
+	writeTranscript(t, path, []string{
+		`{"type":"assistant","message":{"id":"msg_f","role":"assistant","content":[],"usage":` + fallbackUsage + `}}`,
+	})
+	usage, err := ReadUnreportedUsage(path, Reported{})
+	require.NoError(t, err)
+	require.NotNil(t, usage)
+	turn, err := ReadTurnUsage(path)
+	require.NoError(t, err)
+	assert.Equal(t, *turn, *usage)
+}
+
+func TestReadUnreportedUsageMissingFile(t *testing.T) {
+	_, err := ReadUnreportedUsage(filepath.Join(t.TempDir(), "missing.jsonl"), Reported{})
+	assert.Error(t, err)
+}

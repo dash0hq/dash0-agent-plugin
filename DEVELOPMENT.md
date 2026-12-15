@@ -403,7 +403,7 @@ omitted when its value is empty.
 | `dash0.gen_ai.usage.cache_creation.ephemeral_1h.input_tokens` | integer                                                              | Claude, and Pi when the provider reports it. |
 | `gen_ai.usage.reasoning.output_tokens` | integer                                                              | Claude (from the transcript), Codex (from the rollout), Copilot and Pi, all only when > 0. A subset of `output_tokens`, not an addition — cost is unaffected, and absence means the turn did no thinking. |
 | `gen_ai.request.reasoning.level` | `low`, `medium`, `high`, `xhigh`                                     | Claude, from the payload's `effort` field, and Pi, from the call's provider thinking level. The request-side counterpart to `reasoning.output_tokens`: the setting that produced the thinking those tokens paid for. The attribute is a free-form string — the convention asks for "the exact string value sent to the provider" and gives `low`/`medium`/`high` only as examples — so Claude Code's `xhigh` is reported as-is. |
-| `dash0.gen_ai.tool.skill.name` | e.g. `writing:unslop`                                                | Claude, Codex and Pi, on the chat span of a turn that a person's slash command or `$mention` started, and for Codex on any turn that loaded a skill at all. See below. |
+| `dash0.gen_ai.tool.skill.name` | e.g. `writing:unslop`                                                | Claude and Pi for slash commands, and Codex for native skill injections. Tool-driven reads appear on tool spans. See below. |
 | `dash0.gen_ai.tool.skill.source` | `command`, `model`                                                   | Same rows as above. `model` reaches a chat span only on Codex, where the model's own choice also loads without a tool call. |
 | `gen_ai.input.messages` | JSON: `[{"role":"user","parts":[{"type":"text","content":"…"}]}]`    | Content-gated by `omit_io`.    |
 | `gen_ai.output.messages` | JSON: `[{"role":"assistant","parts":[{"type":"text","content":"…"}]}]` | Content-gated by `omit_io`.    |
@@ -448,13 +448,19 @@ A skill can be invoked two ways, and they are recorded on different spans.
 Both carry `dash0.gen_ai.tool.skill.name` with the same plugin-qualified value, so one query
 counts every invocation and `source` splits it by who decided.
 
-**Codex has the same two routes and neither is a tool call.** It loads a skill by injecting
+**Codex supports both routes through native injections.** It loads a skill by injecting
 it into the conversation — "progressive disclosure": the model sees every skill's name and
 description, and the full `SKILL.md` arrives only once it picks one. So both routes land on
 the turn's `chat` span, and the split comes from whether the person named the skill with
 Codex's `$mention`: `command` when they did, `model` when the model chose from the
-catalogue. There is no `execute_tool Skill` span on Codex at all, which is worth knowing
-before comparing counts across runtimes.
+catalogue.
+
+**Codex can also read a skill file through ordinary tools.** A recognized read
+of a listed `SKILL.md` must return valid frontmatter and some body text. The
+existing tool span carries the catalogue name, including any plugin prefix, and
+source `model`. Each read counts separately, even in a turn with a native
+injection of the same skill. These are counts of observed loads. This adds no
+span or token usage. See [supported reads and limits](codex/README.md#skills-loaded-from-files).
 
 **Pi has both routes and no skill tool.** A person's `/skill:name` command expands into the
 prompt, so it lands on the turn's `chat` span with `command`. The model loads a skill by
@@ -647,8 +653,8 @@ Codex-scoped as a reader diagnostic.
 | `gen_ai.tool.call.result` | Tool output | Content-gated, ≤16 KB. |
 | `dash0.gen_ai.tool.mcp_server` | MCP server name (placeholder `cursor` on Cursor) | MCP tools only. |
 | `dash0.gen_ai.tool.bash.command_family` | Binary name, e.g. `git`, `npm` | Bash tool. |
-| `dash0.gen_ai.tool.skill.name` | Skill name | Skill tool. On Pi, the `read` span that read a loaded skill's `SKILL.md`. |
-| `dash0.gen_ai.tool.skill.source` | `model` | Skill tool, and Pi's `read` span. Constant here — the tool call *is* the model choosing. |
+| `dash0.gen_ai.tool.skill.name` | Skill name | Skill tool, recognized Codex skill reads and Pi reads of a loaded skill's `SKILL.md`. |
+| `dash0.gen_ai.tool.skill.source` | `model` | Skill tool and skill file reads on Codex and Pi. Constant here — the tool call *is* the model choosing. |
 | `dash0.gen_ai.code.lines_added` | integer | Claude Code only — from the Edit/Write/MultiEdit `structuredPatch`. |
 | `dash0.gen_ai.code.lines_removed` | integer | Claude Code only — from the Edit/Write/MultiEdit `structuredPatch`. |
 | `dash0.gen_ai.vcs.pull_request.url` | PR / MR URL | Only on a call that creates one: `gh pr create` / `gh pr new`, `glab mr create` / `glab mr new`, `git push -o merge_request.create`, or an MCP `create_pull_request` / `create_merge_request` tool. Not set when another `gh pr` / `glab mr` subcommand runs before the create (`gh pr view … \|\| gh pr create`), or for `gh api` and `hub`. Quoting isn't parsed, so `echo 'gh pr create'` counts as a create. Survives `omit_io`. |

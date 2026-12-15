@@ -29,6 +29,36 @@ stops instrumenting the event. `TestCodexHookEventsMatchManifest` in
 `HasMatcher` value checked against real Codex behaviour — see the notes in
 `trust.go`.
 
+## Skills loaded from files
+
+A successful read of a listed `SKILL.md` can put `dash0.gen_ai.tool.skill.name`
+and `.source` on the existing `execute_tool` span. The name comes from Codex's
+skill catalogue, including the plugin prefix (for example `writing:unslop`).
+The source is `model`. A read must return complete YAML frontmatter with a
+matching name and a nonempty description, followed by some nonblank body text.
+A preview of just the metadata is skipped. A partial body can count as a load.
+
+Supported reads are `Read` or `read_file` from the start of the file, and
+`Bash` or `exec_command` running a single `cat`, `head [-n N]` or `sed -n '1,Np'`.
+The desktop `Bash` hook returns plain stdout. Other hosts may wrap text in
+`output`, `content`, `text` or `file.content`. Package loads through `skills.read`,
+line-numbered output, scripts, pipelines, globs and multi-file reads are
+unsupported.
+
+Only candidate reads trigger a lookup. The hook searches the first MiB of
+the calling thread's uncompressed rollout for the initial developer
+`<skills_instructions>` catalogue. It resolves skill root aliases and compares
+paths without opening the skill file. Relative reads use the working directory.
+Quoted paths, Windows file-reader paths and unquoted `~/` shell paths are
+supported. Missing or ambiguous entries, parent traversal and symlink aliases
+are skipped.
+
+Native `<skill>` injections still label the turn's chat span with the last
+injected skill. A native injection and a read of the same skill in one turn
+count as two loads. Rereads also count separately. No extra spans or tokens
+are added. Skill attributes survive `omit_io` and `omit_user_info`. Neither
+attribute includes the file path or instructions.
+
 ## Build & run locally
 
 Wire once against your local build, then rebuild-and-run.

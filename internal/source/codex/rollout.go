@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"regexp"
 	"strings"
@@ -137,7 +138,7 @@ func ReadSpawnedAgentID(rolloutPath, spawnCallID string) (string, error) {
 // waitForSpawnedAgentID reads it during the flush on purpose. So a type error
 // skips one record and a syntax error ends the read, which is the most a decoder
 // can honestly do.
-func forEachRecord[T any](f *os.File, fn func(record T) bool) {
+func forEachRecord[T any](f io.Reader, fn func(record T) bool) {
 	dec := json.NewDecoder(f)
 	for dec.More() {
 		var record T
@@ -178,11 +179,12 @@ type Rollout struct {
 
 // SkillUse is the skill a turn used, and who chose it.
 //
-// Codex does not call a skill as a tool the way Claude Code does. It loads one
+// Codex's native skill route does not call a tool the way Claude Code does. It loads one
 // by INJECTING it into the conversation — "progressive disclosure": the model
 // sees every skill's name and description, and the full SKILL.md arrives only
 // once it picks one. So there is no PostToolUse to enrich, and the only record
-// that a skill was used at all is in the rollout.
+// of that native load is in the rollout. Ordinary file reads are attributed
+// separately on their existing tool spans (see skill_file.go).
 type SkillUse struct {
 	Name string
 	// Source is skillSourceCommand when the person named the skill themselves,

@@ -8,6 +8,21 @@ End-user install / configure / uninstall docs live in
 [.codex-plugin/README.md](../.codex-plugin/README.md). Releasing is shared
 across runtimes — see [DEVELOPMENT.md](../DEVELOPMENT.md#releasing).
 
+## Reasoning effort
+
+On `Stop`, `StopFailure` and `SubagentStop`, the plugin reads the current turn's
+latest complete `turn_context` record. It exports `payload.effort` verbatim as
+`gen_ai.request.reasoning.level` on `chat` and `invoke_agent` spans. Tool spans
+do not receive rollout effort.
+
+An explicit `none` is a reported setting. Missing, empty, null or non-string
+values leave the level absent, even if the previous turn reported one. The
+model can still use a default and produce reasoning tokens. The plugin never
+infers a level from the token count or global configuration.
+
+On `SubagentStop`, `transcript_path` points to the parent. Only the child's
+`agent_transcript_path` can supply its rollout effort and token counts.
+
 ## Adding or removing a hook event — update both lists
 
 The two install paths enumerate the event set separately:

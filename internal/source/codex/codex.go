@@ -5,16 +5,15 @@
 // prompt, last_assistant_message, agent_id, agent_type, …), so this normalizer
 // is nearly a passthrough.
 //
-// Its one substantive job: Codex omits a per-tool-call duration. We reconstruct
+// Codex omits a per-tool-call duration. We reconstruct
 // duration_ms on PostToolUse by looking up the matching PreToolUse (same
 // tool_use_id) that the pipeline logged to the session's events.jsonl, and
 // diffing timestamps. The pipeline uses duration_ms to back-date the tool span's
 // start time.
 //
-// Token usage lives in the Codex rollout file (transcript_path, or
-// agent_transcript_path for a sub-agent) rather than the hook payload, so on the
-// stop-family events that produce a chat/invoke_agent span we read the rollout
-// and inject gen_ai.usage.* onto the event (see injectTokenUsage + rollout.go).
+// Token usage and reasoning effort live in the Codex rollout file. On the
+// stop-family events that produce a chat/invoke_agent span, injectRollout
+// recovers both from the current turn.
 // This mirrors how the Cursor normalizer injects usage; the pipeline's span
 // builder emits any gen_ai.usage.* keys verbatim, so no pipeline change is
 // needed. The Claude transcript reader the pipeline also runs no-ops on a Codex
@@ -37,6 +36,9 @@ import (
 // directory (dataDir/<session_id>); now is the event's processing time. It
 // returns nil for events the pipeline should not process (none today).
 func Normalize(event map[string]any, sessionDir string, now time.Time) map[string]any {
+	// The shared span builder maps effort on both tool and chat events.
+	// Only a Codex turn_context can supply it, via injectRollout below.
+	delete(event, "effort")
 	hookName, _ := event["hook_event_name"].(string)
 
 	switch hookName {
@@ -50,17 +52,15 @@ func Normalize(event map[string]any, sessionDir string, now time.Time) map[strin
 	return event
 }
 
-// injectRollout reads the Codex rollout file once and writes what it yields onto
-// the event: the just-completed turn's token usage as gen_ai.usage.* attributes,
-// and the account's billing/allowance state as dash0.gen_ai.* ones. The pipeline's
-// LLM span builder emits both verbatim. A sub-agent has its own rollout
-// (agent_transcript_path); the main session uses transcript_path. Best-effort: on
-// a missing path or any read/parse failure the event is left unchanged and the
-// span is emitted without these attributes.
+// injectRollout reads the rollout once for the turn's usage, reasoning effort
+// and skill, plus the account's billing and allowance state. If the rollout is
+// unavailable the span can still be emitted without those attributes.
 func injectRollout(event map[string]any) {
 	path, _ := event["transcript_path"].(string)
-	if atp, _ := event["agent_transcript_path"].(string); atp != "" {
-		path = atp
+	if event["hook_event_name"] == "SubagentStop" {
+		// transcript_path belongs to the parent. Never attribute its usage
+		// or effort to a child whose own rollout path is missing.
+		path, _ = event["agent_transcript_path"].(string)
 	}
 	if path == "" {
 		return
@@ -85,6 +85,11 @@ func injectRollout(event map[string]any) {
 	}
 	if rollout == nil {
 		return
+	}
+	// Codex reports the selected effort in turn_context. A model default
+	// can apply even when the rollout has no selection to report.
+	if rollout.Effort != "" {
+		event["effort"] = rollout.Effort
 	}
 
 	if usage := rollout.Usage; usage != nil {

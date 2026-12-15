@@ -6,7 +6,7 @@ Trace through a session, see what each turn cost, find where the agent got stuck
 
 ## Setup
 
-Check out our documentation for setting up and configuring the Dash0 Agent Plugin: [Set Up AI SDLC Insights](https://www.dash0.com/docs/dash0/darkplane/insights/setup)
+Check out our documentation for setting up and configuring the Dash0 Agent Plugin: [Set Up AI SDLC Insights](https://www.dash0.com/docs/dash0/ai-sdlc/insights/setup)
 
 ## Supported runtimes
 

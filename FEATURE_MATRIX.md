@@ -1,8 +1,8 @@
 # Feature support matrix across coding agents
 
-Eight runtimes are implemented: **Claude Code**, **Cursor**, **OpenAI Codex**,
+Nine runtimes are implemented: **Claude Code**, **Cursor**, **OpenAI Codex**,
 **GitHub Copilot CLI**, **OpenCode V2**, the **GitHub Copilot app**,
-**Amp**, and **Pi**. They share Go configuration and OTLP
+**Amp**, **Pi**, and **Devin**. They share Go configuration and OTLP
 export (`internal/harness`, `internal/otlp`). The hook adapters and the
 Copilot app adapter use `internal/pipeline`; OpenCode's stream consumer uses its tool enrichment helpers.
 They differ in how they're installed, how config reaches
@@ -10,6 +10,38 @@ the hook, what the host exposes to a hook, and (consequently) which span
 properties can be populated.
 
 ## Runtimes at a glance
+
+### Devin
+
+The Devin integration is unreleased. Its tests exercise the packaged hook
+commands and helper against a local OTLP collector with documented payloads;
+live CLI, Desktop, and cloud delivery has not been verified.
+
+| Capability | Devin |
+| --- | --- |
+| Harness / entrypoint | `devin` / `cmd/devin-on-event` |
+| Install | `devin plugins install 'dash0hq/dash0-agent-plugin#devin'` after release; local source build before release |
+| Registration | Self-contained `devin/.devin-plugin/plugin.json` and `devin/hooks.json`; no other runtime's assets |
+| Hooks | SessionStart, UserPromptSubmit, PostToolUse, Stop |
+| Config | Project or home `.devin/dash0-agent-plugin.local.md`; `DEVIN_PLUGIN_OPTION_*`; shared non-secret fallbacks |
+| State | `DEVIN_PLUGIN_DATA` › `DASH0_PLUGIN_DATA` › XDG state root under `dash0-agent-plugin/devin` |
+| Windows | Shipped registration requires Git Bash; alternative PowerShell bootstrap included |
+| Turn correlation | Session and prompt IDs; separate trace and scratch state per prompt |
+| Tool results / failures | Yes; one span per result, failure from boolean `tool_response.success` |
+| Tool timing / call ID | No; marked zero-duration observation, no invented call ID |
+| Model / provider / tokens / cost | Unavailable in hooks; omitted |
+| Prompt / response | Prompt and optional Stop `last_assistant_message`; content-gated |
+| MCP | Server extracted from `mcp__server__tool` |
+| Sub-agent hierarchy | No; spawn/read calls remain ordinary tool spans |
+| Privacy | Shared identity controls; I/O and error text redacted by default before export and disk storage |
+| Cleanup | Stop removes completed prompt state; no cloud SessionEnd dependency. Interrupted turns and killed-hook locks need manual cleanup |
+| Delivery limits | Fail-open, no durable retry queue; first Stop closes the prompt, late tools are dropped |
+
+See [Devin configuration and development](devin/README.md). Native Devin CLI
+OTel logs/metrics and SDK tracing are separate upstream integrations, not usage
+sources consumed by this plugin.
+
+### Other hook runtimes
 
 | | Claude Code | Cursor | Codex | Copilot CLI | Copilot app |
 |---|---|---|---|---|---|

@@ -2,7 +2,7 @@
 
 The plugin starts a short-lived Go binary for each coding-agent hook event.
 It keeps session state on disk and exports OTLP JSON over HTTP. It is not a
-daemon, and the eight runtimes do not expose equivalent data.
+daemon, and the nine runtimes do not expose equivalent data.
 
 ## Event flow
 
@@ -25,6 +25,13 @@ already canonical event shape into the pipeline. Cursor, Codex, Copilot, and the
 translate runtime fields and event names before calling `pipeline.Process`.
 Normalizers can return `nil` to drop events that have no consumer or duplicate
 another event.
+
+Devin also uses the pipeline. Its entrypoint isolates scratch state by both
+session and prompt ID and serializes hooks for each prompt across processes.
+The source adapter allowlists fields and redacts content before persistence.
+Stop removes that prompt's scratch state because cloud Devin never sends
+SessionEnd. Tool hooks carry no call IDs or duration, so their spans are marked
+zero-duration observations. See [Devin's limits](devin/README.md#telemetry-and-limits).
 
 `Process` manages trace context, writes the session event log, dispatches the
 event, and returns messages for the entrypoint to render. Rendering stays
@@ -90,6 +97,7 @@ context. Follow existing callers before moving behavior between packages.
 | GitHub Copilot app | Session extension buffers the app's session events, one binary call per turn; no hooks | `assistant.usage` events, and for a first turn missed before the extension listened, the session's usage metrics |
 | Amp | Native in-process TypeScript plugin, one completed-turn envelope per turn; no hooks | `amp threads export`, polled by the helper after the turn |
 | Pi | In-process TypeScript extension, one envelope per user turn at `agent_settled`; no hooks | Each assistant message at `message_end`, with its own provider and model |
+| Devin | Native plugin command hooks, isolated by `prompt_id`; CLI, Desktop and cloud contracts | None in hook payloads; native CLI OTel is separate and not consumed |
 
 Do not infer support in one runtime from support in another. Missing measurements
 are not measured zeroes. Copilot's native OTel input cannot independently prove

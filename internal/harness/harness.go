@@ -47,6 +47,8 @@ var (
 	Amp = Harness{Name: "amp", EnvPrefix: "AMP", DataSubdir: "amp", ConfigDir: ".amp"}
 	// Pi serves many providers in one session; each model call names its own.
 	Pi = Harness{Name: "pi", EnvPrefix: "PI", DataSubdir: "pi", ConfigDir: ".pi"}
+	// Devin command hooks do not expose the model or provider.
+	Devin = Harness{Name: "devin", EnvPrefix: "DEVIN", DataSubdir: "devin", ConfigDir: ".devin"}
 )
 
 // Harness names one coding agent's environment conventions.

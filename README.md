@@ -18,8 +18,9 @@ Check out our documentation for setting up and configuring the Dash0 Agent Plugi
 - **GitHub Copilot app** — installation, configuration, and usage in [`copilot-app/README.md`](./copilot-app/README.md).
 - **Amp / ampcode CLI and Orbs** — native plugin, installed through an Amp plugin repository (which reaches Orbs too) or scripted onto one machine (`install-amp.sh`, `install-amp.ps1`), and per-model usage in [`amp/README.md`](./amp/README.md). Completed-turn telemetry; export-based usage is on by default, is partial, and uses an unstable Amp export schema.
 - **Pi** — native extension, installed with `pi install npm:@dash0/agent-plugin-pi`, in [`pi/README.md`](./pi/README.md). Completed-turn telemetry with per-call tokens, and pi-subagents children.
+- **Devin** — unreleased command-hook integration for the documented CLI, Desktop, and cloud plugin contracts in [`devin/README.md`](./devin/README.md). Turn and tool traces; no token usage or tool duration. Local hook-to-collector tests pass; live Devin validation is pending.
 
-All runtimes run on macOS, Linux, and Windows, on `amd64` or `arm64`. The shell-hook integrations use bootstrap scripts; Amp and Pi instead load `amp/index.ts` and `pi/index.ts` as native extensions. Amp invokes its installed helper directly; Pi runs a bootstrap that downloads and caches its helper when the first session starts. On Windows, Claude Code also needs [Git for Windows](https://gitforwindows.org/): it runs hook commands through Git Bash, where the other runtimes use a PowerShell bootstrap.
+The helpers build for macOS, Linux, and Windows, on `amd64` or `arm64`. The shell-hook integrations use bootstrap scripts; Amp and Pi instead load `amp/index.ts` and `pi/index.ts` as native extensions. Amp invokes its installed helper directly; Pi runs a bootstrap that downloads and caches its helper when the first session starts. On Windows, Claude Code and Devin's shipped hook registration also need [Git for Windows](https://gitforwindows.org/). Devin's native Windows and macOS execution still needs validation.
 
 ## Repository layout
 
@@ -38,8 +39,9 @@ contain their native TypeScript extension instead, and Pi a bootstrap for its he
 | `opencode-v2/` (`index.js`, bootstraps, `skills/`, npm metadata) | OpenCode V2 | V2 `Plugin.define` package, configure skill and persistent event-stream consumer. Installed with `opencode plugin add @dash0/agent-plugin-opencode-v2` (npm, published by the release workflow) or from a cloned path |
 | `pi/` (`index.ts`, bootstraps, `skills/`, npm metadata) | Pi | Native extension that sends each settled turn, with its model calls, tools and foreground pi-subagents children, to the helper, plus configure skill. Installed with `pi install npm:@dash0/agent-plugin-pi` (npm, published by the release workflow) or from a cloned path |
 | `copilot-app/` (`extension.mjs`, `copilot-app-on-event.sh`, `skills/`) | GitHub Copilot app | Session extension (no manifest) that turns the app's session events into one binary call per turn, plus bootstrap wrapper and configure skill. Installed with `install_extension` pointed at this folder |
+| `devin/` (`.devin-plugin/plugin.json`, `hooks.json`, bootstraps) | Devin | Self-contained plugin subdirectory; command hooks feed the shared pipeline with prompt-scoped state |
 
-The dotted directories are fixed by each agent's plugin discovery and cannot move. Keeping every other runtime asset under `amp/`, `claude/`, `cursor/`, `codex/`, `copilot/`, `opencode-v2/`, `copilot-app/`, and `pi/` stops one marketplace from auto-discovering another runtime's components. `scripts/` is repo tooling only (release, version checks, the Docker test harness) — nothing there is shipped to a user.
+The dotted directories are fixed by each agent's plugin discovery and cannot move. Keeping every other runtime asset under `amp/`, `claude/`, `cursor/`, `codex/`, `copilot/`, `opencode-v2/`, `copilot-app/`, `pi/`, and `devin/` stops one marketplace from auto-discovering another runtime's components. `scripts/` is repo tooling only (release, version checks, the Docker test harness) — nothing there is shipped to a user.
 
 ## Contributing
 

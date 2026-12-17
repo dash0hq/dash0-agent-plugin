@@ -128,7 +128,7 @@ the new one last, once the binaries are published and proven downloadable:
 
 1. Check out the commit `main` pointed at when the button was pressed.
 2. Work out the version, write it everywhere, commit and tag — **locally**.
-3. Build every binary `.goreleaser.yaml` describes (48 today: eight agents,
+3. Build every binary `.goreleaser.yaml` describes (54 today: nine agents,
    three platforms, two architectures) and upload them to a **draft** release.
 4. Verify: checksums, `dist/` matches that list by name, the Linux binary
    actually runs, and the uploaded assets match what was built.
@@ -304,6 +304,8 @@ Building, sideloading, and running local changes is documented per runtime:
 - **GitHub Copilot CLI** — [copilot/README.md](./copilot/README.md)
 - **Amp CLI and Orbs** — [amp/README.md](./amp/README.md)
 - **Pi** - [pi/README.md](./pi/README.md)
+- **Devin** — [devin/README.md](./devin/README.md), including the credential-free
+  packaged-hook E2E check and pending live validation
 
 ## Telemetry attributes
 
@@ -326,6 +328,15 @@ and supplies its tokens. Each earlier model call is a timed `chat` child with
 its own model, provider and tokens. One Pi session can change providers between
 calls, so `gen_ai.provider.name` comes from each call. See
 [Pi's telemetry](./pi/README.md#telemetry).
+
+Devin exports a `chat` root per captured prompt and `execute_tool` children.
+Its hooks expose no model, provider, usage, or tool-call duration. Those fields
+are absent, and tool spans are zero-duration observations. It records
+`dash0.devin.prompt.id` on both span types and
+`dash0.devin.tool.timing=observation` on tools. Turn timing measures hook receipt
+from prompt submission to the first Stop, not individual model latency. Devin's
+tool error text follows `omit_io`, including the span status message. See
+[Devin's limits](./devin/README.md#telemetry-and-limits).
 
 > The four content attributes `gen_ai.input.messages`, `gen_ai.output.messages`,
 > `gen_ai.tool.call.arguments`, `gen_ai.tool.call.result` are replaced with `<REDACTED>`

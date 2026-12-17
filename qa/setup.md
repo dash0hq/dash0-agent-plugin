@@ -114,6 +114,16 @@ Every amp check and spec settles for 30 s, not 10 s, whenever usage export is
 on. A read taken too early reports `partial`, or no spans at all, for a
 perfectly healthy run.
 
+### Devin uses separate ingestion and read credentials
+
+For a Devin canary, `authToken` in the untracked local config can be **ingestion-only**. Read spans through a separately authenticated connector for the approved target, using `dataset` and a filter on the canary's `gen_ai.conversation.id`. Do not run `token-reads-the-dataset` with an ingestion-only token or request broader permissions for it. This exception does not change the other runtimes' CLI-based readers.
+
+Before starting Devin, run `config-is-untracked`, `config-is-complete`, and `ingest-token-reaches-the-ingress`, including its bogus-token control. Replace the CLI read check with a connector `getSpans` query for a new, unused conversation ID; an authenticated empty result passes. Pin the plugin endpoint and dataset through `DEVIN_PLUGIN_OPTION_OTLP_URL` and `DEVIN_PLUGIN_OPTION_DATASET`, and verify that they match the connector's environment. Never substitute another environment's connector.
+
+The ingestion preflight expects HTTP 400 for malformed OTLP with the configured token and 401 with the bogus-token control. A CLI query returning 403 requiring `*:read` with an ingestion-only token does not test the connector's access.
+
+Use a disposable project, the source-build installation in `devin/README.md`, and `devin --export` as the independent session record. Capture real hook payloads with a project-scoped recorder alongside the installed plugin. Disable imported agent configurations and cloud plugins for a local-only canary; keep `omit_io: true`. Compare completed turns and actual tool calls against Dash0, including parent IDs, prompt IDs, and redaction. A connector search has no precision control: if it appears to omit spans, inspect the complete trace before reporting a count mismatch. Live cloud, Desktop, Windows, and macOS qualification remain separate from a Linux CLI canary.
+
 ### Amp reads its own dataset key
 
 Every other runtime's arm reads `dataset`. The `amp` arm reads **`ampDataset`**

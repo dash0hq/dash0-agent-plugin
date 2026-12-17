@@ -321,6 +321,17 @@ jobs:
             || true
           grep -q pi-release-verify "$pi_data/debug.log"
 
+          devin_data=$(mktemp -d)
+          for event in UserPromptSubmit Stop; do
+            DEVIN_PLUGIN_DATA=$devin_data \
+            DEVIN_PLUGIN_OPTION_OTLP_URL=http://127.0.0.1:1 \
+            DEVIN_PLUGIN_OPTION_DEBUG=true \
+            DEVIN_PLUGIN_OPTION_DEBUG_FILE=$devin_data/debug.log \
+              dist/devin-on-event-linux-amd64 \
+              <<<"{\"hook_event_name\":\"$event\",\"session_id\":\"devin-release-verify\",\"prompt_id\":\"release-prompt\"}"
+          done
+          grep -q devin-release-verify "$devin_data/debug.log"
+
       - name: The draft carries exactly what was built
         run: |
           set -euo pipefail

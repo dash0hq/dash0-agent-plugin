@@ -1,0 +1,10 @@
+{
+  "name": "dash0-agent-plugin",
+  "version": "0.1.35",
+  "description": "Export Devin turns and tool results to Dash0 as OpenTelemetry traces.",
+  "author": { "name": "Dash0" },
+  "homepage": "https://www.dash0.com",
+  "repository": "https://github.com/dash0hq/dash0-agent-plugin",
+  "license": "Apache-2.0",
+  "skills": []
+}

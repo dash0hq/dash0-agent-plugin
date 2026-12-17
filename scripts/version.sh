@@ -9,7 +9,7 @@
 #   scripts/version.sh latest                 the newest published release
 #   scripts/version.sh next patch|minor|major print what comes after it
 #
-# Twenty-one files carry twenty-three pins (marketplace.json and package-lock.json have two each). They must agree:
+# Twenty-four files carry twenty-six pins (marketplace.json and package-lock.json have two each). They must agree:
 # a bootstrap left behind asks GitHub for a release that was never tagged, and
 # since the Claude marketplace lists this repo with no ref, that reaches users
 # on their next `plugin install`.
@@ -35,6 +35,7 @@ MANIFESTS=(
   .codex-plugin/plugin.json
   copilot/plugin.json
   .github/plugin/marketplace.json
+  devin/.devin-plugin/plugin.json
 )
 # The npm packages. opencode-v2 also pins its version twice in package-lock.json;
 # pi has a bun.lock, which records no version of its own.
@@ -47,6 +48,7 @@ BOOTSTRAPS=(
   opencode-v2/opencode-v2-on-event.sh
   copilot-app/copilot-app-on-event.sh
   pi/pi-on-event.sh
+  devin/devin-on-event.sh
 )
 # The Windows bootstraps, which pin the same version in PowerShell syntax. There
 # is no Claude one: its hook runs the POSIX script.
@@ -57,6 +59,7 @@ PS_BOOTSTRAPS=(
   opencode-v2/opencode-v2-on-event.ps1
   copilot-app/copilot-app-on-event.ps1
   pi/pi-on-event.ps1
+  devin/devin-on-event.ps1
 )
 
 # Tag names of published, non-draft, non-prerelease releases.

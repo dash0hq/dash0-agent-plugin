@@ -7,9 +7,10 @@ a Devin API key to export telemetry.
 
 **Not released yet.** The checked-in version matches the other integrations,
 but existing releases do not contain `devin-on-event`. Use the local build below
-until a coordinated release includes it. A two-turn Linux CLI canary delivered
-redacted traces to Dash0. Desktop, cloud, native macOS/Windows
-installation, and live failure/concurrency cases still need validation.
+until a coordinated release includes it. Linux CLI canaries delivered redacted
+traces to Dash0 for repeated tools, MCP success and failure, and no-tool turns.
+Rejected telemetry did not block the CLI. Desktop, cloud, native macOS/Windows
+installation, live concurrency, and interruption still need validation.
 
 ## Install
 
@@ -129,6 +130,10 @@ field and emits independent PostToolUse observations. It does not pair hooks by
 name or arguments, because identical or parallel calls make that ambiguous.
 A span's generated ID is not a Devin call ID.
 
+Tool failure follows Devin's boolean, not the shell exit code. In CLI 3000.17.20,
+`false` returned exit code 1 with `success: true`, so its span had no Error status.
+An MCP protocol error returned `success: false` and produced an Error span.
+
 Stop means Devin wants to stop, not proof that every other Stop hook allowed it.
 If another hook continues the same prompt, this integration has already closed
 that turn. Tool events after Stop, or before a captured prompt, are dropped.
@@ -144,9 +149,11 @@ for sessions connected through the SDK.
 Telemetry is best effort. Hooks write no decisions or model context to stdout
 and exit zero on telemetry errors. The shared exporter retries transient
 failures but has no durable delivery queue. A per-turn cross-process lock has
-a two-second acquisition budget; contended hooks are dropped rather than run
-without synchronization. A killed helper can leave a lock, suppressing later
-events for that prompt until the lock is removed.
+a fifteen-second acquisition budget, allowing one preceding export's two
+five-second attempts and retry delay to finish. An overlapping hook may therefore
+wait up to fifteen seconds before it processes its event. Longer contention can
+still drop hooks rather than run them without synchronization. A killed helper
+can leave a lock, suppressing later events for that prompt until it is removed.
 
 State and cached binaries live under `DEVIN_PLUGIN_DATA`, then
 `DASH0_PLUGIN_DATA`, then `${XDG_STATE_HOME:-~/.local/state}/dash0-agent-plugin/devin`.
@@ -195,9 +202,23 @@ arguments, and results were redacted; completed turn state and locks were gone.
 Select a model available to the account; a model appearing in
 `devin models list` does not prove that the account can run it.
 
-This canary covers sequential successful CLI turns only. Live errors, MCP,
-overlapping hooks, interruptions, Desktop, cloud, and native macOS/Windows
-installation remain pending. Fixture-based coverage does not certify them.
+An additional three-turn Linux run on the same CLI version exercised two identical
+shell calls, a nonzero shell exit, successful and failing MCP fixture calls, and a
+resumed no-tool turn. The independent ATIF export and hook recorder agreed with
+seven stored spans: two roots and five tools, including one redacted MCP Error.
+The third turn used an invalid ingestion credential: all export requests returned
+401, no spans from that turn were stored, and the CLI still completed its tool and
+answer with exit code zero. All three turns removed their state and locks.
+
+A local slow-receiver regression reproduced a missing root when Stop overlapped a
+three-second tool export. Extending the lock wait from two to fifteen seconds
+preserved both spans and cleaned the state in three consecutive packaged test runs.
+The live hook recordings were also replayed through the updated helper to a local
+receiver. The lock-wait change has not been exercised by a new live CLI session.
+
+Live overlapping hooks, interruptions, Desktop, cloud, and native macOS/Windows
+installation remain pending. Local receiver tests and recorded-hook replay do not
+certify those paths. These canaries use a source-built helper, not a released asset.
 
 ## Remove
 

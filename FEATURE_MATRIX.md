@@ -15,7 +15,10 @@ properties can be populated.
 
 The Devin integration is unreleased. Its tests exercise the packaged hook
 commands and helper against a local OTLP collector with documented payloads;
-live CLI, Desktop, and cloud delivery has not been verified.
+Linux CLI canaries also verified sequential turns, repeated calls, MCP success
+and failure, no-tool turns, redaction, and fail-open behavior on rejected exports.
+Desktop, cloud, native macOS/Windows installation, and live concurrency and
+interruption remain unverified. See the README for the limits of each check.
 
 | Capability | Devin |
 | --- | --- |

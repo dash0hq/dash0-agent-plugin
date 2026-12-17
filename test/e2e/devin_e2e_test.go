@@ -9,6 +9,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -16,6 +18,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -64,6 +67,7 @@ func TestE2EDevinPluginHooks(t *testing.T) {
 			}
 			require.NoError(t, os.WriteFile(filepath.Join(project, ".devin", "dash0-agent-plugin.local.md"), []byte(fmt.Sprintf(
 				"---\notlp_url: %s\nauth_token: fixture-file-token\ndataset: devin-test\nteam_name: devin-team\n%s---\n", server.URL, options)), 0o600))
+			endpointOverride := ""
 			run := func(hook, payload string) {
 				t.Helper()
 				require.Len(t, hooks[hook], 1)
@@ -77,7 +81,7 @@ func TestE2EDevinPluginHooks(t *testing.T) {
 					"DEVIN_PLUGIN_ROOT="+filepath.Join(root, "devin"),
 					"DEVIN_PROJECT_DIR="+project, "DEVIN_PLUGIN_DATA="+cache,
 					"DASH0_PLUGIN_DATA="+t.TempDir(), "DASH0_VERSION=",
-					"DEVIN_PLUGIN_OPTION_OTLP_URL=", "DEVIN_PLUGIN_OPTION_OMIT_IO=",
+					"DEVIN_PLUGIN_OPTION_OTLP_URL="+endpointOverride, "DEVIN_PLUGIN_OPTION_OMIT_IO=",
 					"DEVIN_PLUGIN_OPTION_AUTH_TOKEN=fixture-env-token",
 					"DEVIN_PLUGIN_OPTION_AUTH_TOKEN_KEYCHAIN_SERVICE=", "DASH0_AUTH_TOKEN_KEYCHAIN_SERVICE=",
 					"DEVIN_PLUGIN_OPTION_DEBUG=false", "DEVIN_PLUGIN_OPTION_DEBUG_FILE=",
@@ -144,6 +148,60 @@ func TestE2EDevinPluginHooks(t *testing.T) {
 			}
 			for _, auth := range auths {
 				assert.Equal(t, "Bearer fixture-env-token", auth)
+			}
+			if mode == "default-private" {
+				// Hold a successful tool export past the old two-second lock budget.
+				toolReceived := make(chan struct{})
+				release := make(chan struct{})
+				received := make(chan otlp.Span, 2)
+				var releaseOnce sync.Once
+				unblock := func() { releaseOnce.Do(func() { close(release) }) }
+				slow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					var req otlp.ExportTracesRequest
+					if !assert.NoError(t, json.NewDecoder(r.Body).Decode(&req)) {
+						w.WriteHeader(http.StatusBadRequest)
+						return
+					}
+					for _, resource := range req.ResourceSpans {
+						for _, scope := range resource.ScopeSpans {
+							for _, span := range scope.Spans {
+								received <- span
+								if span.Name == "execute_tool exec" {
+									close(toolReceived)
+									select {
+									case <-release:
+									case <-r.Context().Done():
+									}
+								}
+							}
+						}
+					}
+				}))
+				defer slow.Close()
+				defer unblock()
+				endpointOverride = slow.URL
+				run("UserPromptSubmit", `{"hook_event_name":"UserPromptSubmit","session_id":"e2e-devin","prompt_id":"slow"}`)
+				wg.Go(func() {
+					run("PostToolUse", `{"hook_event_name":"PostToolUse","session_id":"e2e-devin","prompt_id":"slow","tool_name":"exec","tool_input":{"command":"true"},"tool_response":{"success":true,"output":""}}`)
+				})
+				select {
+				case <-toolReceived:
+				case <-time.After(10 * time.Second):
+					t.Fatal("tool export did not reach the receiver")
+				}
+				timer := time.AfterFunc(3*time.Second, unblock)
+				defer timer.Stop()
+				run("Stop", `{"hook_event_name":"Stop","session_id":"e2e-devin","prompt_id":"slow"}`)
+				wg.Wait()
+				require.Len(t, received, 2, "Stop must survive an overlapping slow tool export")
+				tool, root := <-received, <-received
+				assert.Equal(t, "chat", root.Name)
+				assert.Equal(t, tool.TraceID, root.TraceID)
+				assert.Equal(t, tool.ParentSpanID, root.SpanID)
+				turns, err := os.ReadDir(filepath.Join(cache, "turns"))
+				require.NoError(t, err)
+				assert.Empty(t, turns, "completed turns must clean up their state")
+				endpointOverride = ""
 			}
 			// Export refusal is fail-open too, even with content enabled.
 			server.Close()

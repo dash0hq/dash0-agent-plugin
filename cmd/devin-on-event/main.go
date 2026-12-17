@@ -77,7 +77,10 @@ func process(event map[string]any, cfg otlp.Config, dataDir string, now time.Tim
 		return fmt.Errorf("creating hook lock directory: %w", err)
 	}
 	lock := filepath.Join(lockDir, key)
-	deadline := time.Now().Add(2 * time.Second)
+	// A preceding hook can spend 10.5s exporting (two 5s attempts and a
+	// 500ms retry delay). Leave room for it to finish before dropping Stop,
+	// while keeping this hook below Devin's 60s registration timeout.
+	deadline := time.Now().Add(15 * time.Second)
 	for {
 		file, err := os.OpenFile(lock, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 		if err == nil {

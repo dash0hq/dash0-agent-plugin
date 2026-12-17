@@ -45,8 +45,9 @@ func Normalize(raw map[string]any, omitIO bool) map[string]any {
 			event["hook_event_name"] = "PostToolUseFailure"
 			event["error"] = response["error"]
 		}
-		// The hook has neither a call ID nor a duration. Pairing by tool name
-		// or arguments would misattribute parallel and identical calls.
+		// Observe completions without pairing them. Tool-call IDs are not
+		// consumed, and hooks do not report duration; names and arguments
+		// cannot distinguish parallel or identical calls.
 		event["dash0.devin.tool.timing"] = "observation"
 		if name == "exec" {
 			event["bash_command_family"] = pipeline.ExtractBashCommandFamily(raw["tool_input"])

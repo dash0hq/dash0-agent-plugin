@@ -30,8 +30,9 @@ Devin also uses the pipeline. Its entrypoint isolates scratch state by both
 session and prompt ID and serializes hooks for each prompt across processes.
 The source adapter allowlists fields and redacts content before persistence.
 Stop removes that prompt's scratch state because cloud Devin never sends
-SessionEnd. Tool hooks carry no call IDs or duration, so their spans are marked
-zero-duration observations. See [Devin's limits](devin/README.md#telemetry-and-limits).
+SessionEnd. The adapter does not consume tool-call IDs or measure duration;
+tool spans are marked zero-duration observations.
+See [Devin's limits](devin/README.md#telemetry-and-limits).
 
 `Process` manages trace context, writes the session event log, dispatches the
 event, and returns messages for the entrypoint to render. Rendering stays

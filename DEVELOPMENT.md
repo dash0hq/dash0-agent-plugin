@@ -418,7 +418,7 @@ omitted when its value is empty.
 | `dash0.gen_ai.rate_limit.reached_type` | Which window blocked                                                 | Codex only. Omitted until a limit is actually hit. |
 | `dash0.gen_ai.credits.available` | boolean                                                              | Codex only. CLI ≥ ~14 Jul 2026. |
 | `dash0.gen_ai.credits.unlimited` | boolean                                                              | Codex only. |
-| `dash0.gen_ai.credits.balance` | float                                                                | Codex only. Omitted when unreported. |
+| `dash0.gen_ai.credits.balance` | float                                                                | Codex only. Accepts decimal strings and JSON numbers in the rollout. Missing or invalid balances are omitted without discarding token usage. |
 | `dash0.amp.turn.id` | The Amp message ID that started the turn, prefixed `s:` for an actor ID or `n:` for a legacy numeric one | Amp only. On both `chat` and `execute_tool`. Joins a turn's spans to the thread message that began it; the thread ID is `gen_ai.conversation.id`. The prefix keeps `"2"` and `2` distinct, which Amp treats as different messages. |
 | `dash0.amp.executor.kind` | `local` \| `remote` \| `unknown` | Amp only. On both `chat` and `execute_tool`. Where the turn ran, as Amp's plugin API reports it. `remote` is not proof that an executor is an Orb. |
 | `dash0.amp.truncated` | `true` | Amp only. On the turn root, and only when the bridge dropped content or tools to stay inside its envelope budget, so an absent content field on such a turn is a deliberate omission rather than an empty one. Absent on turns that kept everything. |

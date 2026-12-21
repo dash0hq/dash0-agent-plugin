@@ -402,7 +402,7 @@ func writeConfig(t *testing.T, dir string, h Harness, body string) string {
 
 func TestConfigDirIsSetForEveryAgent(t *testing.T) {
 	for label, h := range map[string]Harness{
-		"Claude": Claude, "Cursor": Cursor, "Codex": Codex, "Copilot": Copilot,
+		"Claude": Claude, "Cursor": Cursor, "Codex": Codex, "Copilot": Copilot, "Devin": Devin,
 	} {
 		assert.Equal(t, "."+h.DataSubdir, h.ConfigDir, "%s.ConfigDir", label)
 	}
@@ -552,12 +552,12 @@ func TestEnabled(t *testing.T) {
 }
 
 func TestEveryAgentReadsItsOwnConfigDir(t *testing.T) {
-	for _, h := range []Harness{Claude, Cursor, Codex, Copilot, OpenCodeV2, Amp, Pi} {
+	for _, h := range []Harness{Claude, Cursor, Codex, Copilot, OpenCodeV2, Amp, Pi, Devin} {
 		t.Run(h.Name, func(t *testing.T) {
 			chdirTo(t, writeConfig(t, t.TempDir(), h, "---\ndataset: mine\n---\n"))
 			assert.Equal(t, "mine", h.PluginOption("DATASET"))
 
-			for _, other := range []Harness{Claude, Cursor, Codex, Copilot, OpenCodeV2, Amp, Pi} {
+			for _, other := range []Harness{Claude, Cursor, Codex, Copilot, OpenCodeV2, Amp, Pi, Devin} {
 				if other.ConfigDir == h.ConfigDir {
 					continue
 				}

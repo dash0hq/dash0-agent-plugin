@@ -36,7 +36,7 @@ const (
 // error. Claude's is deliberately excluded: it uses `set -euo pipefail` and
 // exits non-zero, and its cache filename is the unprefixed legacy one, so its
 // body cannot be identical.
-var failOpenAgents = []string{"cursor", "codex", "copilot", "opencode-v2", "copilot-app", "pi"}
+var failOpenAgents = []string{"cursor", "codex", "copilot", "opencode-v2", "copilot-app", "pi", "devin"}
 
 func bootstrapPath(t *testing.T, agent string) string {
 	t.Helper()
@@ -171,6 +171,7 @@ func runBootstrap(t *testing.T, agent, dataDir string, args ...string) (string, 
 		"OPENCODE_V2_PLUGIN_DATA="+dataDir,
 		"COPILOT_APP_PLUGIN_DATA="+dataDir,
 		"PI_PLUGIN_DATA="+dataDir,
+		"DEVIN_PLUGIN_DATA="+dataDir,
 		"DASH0_VERSION=",
 	)
 	out, err := cmd.CombinedOutput()

@@ -25,3 +25,4 @@ pi/pi-on-event-*
 .pi/*.local.md
 .amp/*.local.md
 .amp/plugins/
+.devin/*.local.md

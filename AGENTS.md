@@ -1,16 +1,20 @@
 # Repository guidance
 
-This repository exports coding-agent activity as OpenTelemetry. It ships eight
+This repository exports coding-agent activity as OpenTelemetry. It contains nine
 runtime integrations backed by shared Go code. Read [ARCHITECTURE.md](ARCHITECTURE.md)
 before changing package ownership or event processing, and
 [DEVELOPMENT.md](DEVELOPMENT.md) for coding conventions and verification commands.
+
+## Public repository boundary
+
+This repository and its pull requests are public. Before pushing or posting, inspect the outgoing diff, commit messages, PR description, and comments for private links, documents, environment details, credentials, telemetry identifiers, and internal issue or agent-thread references. Keep that evidence in private storage; publish only sanitized verification summaries and public documentation links. Do not add agent-thread trailers to commits.
 
 ## Before changing code
 
 - Read the developer README for the affected runtime: [Claude](claude/README.md),
   [Cursor](cursor/README.md), [Codex](codex/README.md), [Copilot](copilot/README.md),
   [OpenCode V2](opencode-v2/README.md), [Copilot app](copilot-app/README.md),
-  [Amp](amp/README.md), or [Pi](pi/README.md).
+  [Amp](amp/README.md), [Pi](pi/README.md), or [Devin](devin/README.md).
 - Keep runtime payload translation in `internal/source/<runtime>/`, hook I/O and
   runtime orchestration in `cmd/<runtime>-on-event/`, and shared lifecycle behavior
   in `internal/pipeline/`. The architecture document describes the existing exceptions.

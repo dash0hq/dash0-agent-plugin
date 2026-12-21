@@ -158,10 +158,10 @@ echo "== What a release must contain =="
 # which had already gone stale once: Windows took the build from 16 artifacts to
 # 24 and "expected 16" was not updated with it.
 art=$("$REPO/scripts/expected-artifacts.sh")
-if [ "$(printf '%s\n' "$art" | wc -l | tr -d ' ')" = "48" ]; then
-  echo "  ok   48 binaries: eight agents, three platforms, two architectures"
+if [ "$(printf '%s\n' "$art" | wc -l | tr -d ' ')" = "54" ]; then
+  echo "  ok   54 binaries: nine agents, three platforms, two architectures"
 else
-  echo "  FAIL expected 48 artifact names, got $(printf '%s\n' "$art" | wc -l | tr -d ' ')"; fail=1
+  echo "  FAIL expected 54 artifact names, got $(printf '%s\n' "$art" | wc -l | tr -d ' ')"; fail=1
 fi
 # Named, not counted — the point of the list. .exe only on Windows, because that
 # is what GoReleaser appends and what every bootstrap asks for.
@@ -170,7 +170,8 @@ for want in claude-on-event-linux-amd64 cursor-on-event-darwin-arm64 \
             opencode-v2-on-event-linux-arm64 opencode-v2-on-event-windows-amd64.exe \
             copilot-app-on-event-linux-arm64 \
             amp-on-event-linux-amd64 amp-on-event-windows-arm64.exe \
-            pi-on-event-linux-amd64 pi-on-event-windows-arm64.exe; do
+            pi-on-event-linux-amd64 pi-on-event-windows-arm64.exe \
+            devin-on-event-linux-amd64 devin-on-event-windows-arm64.exe; do
   printf '%s\n' "$art" | grep -qx "$want" \
     || { echo "  FAIL $want is not in the expected list"; fail=1; }
 done
@@ -178,7 +179,7 @@ printf '%s\n' "$art" | grep -q 'linux.*\.exe' \
   && { echo "  FAIL a non-Windows name carries .exe"; fail=1; }
 
 # Derived, not transcribed: dropping a platform from .goreleaser.yaml must drop
-# its sixteen binaries. A transcribed list would keep reporting all 48 and the
+# its eighteen binaries. A transcribed list would keep reporting all 54 and the
 # workflow would then diff dist/ against binaries nobody asked it to build.
 # One trap for the whole script. `trap … EXIT` is not additive: a second one
 # silently replaces this, and this one already replaces lib.sh's _cleanup, which
@@ -191,10 +192,10 @@ mkdir -p "$gr/scripts"
 cp "$REPO/scripts/expected-artifacts.sh" "$gr/scripts/"
 grep -v '^      - darwin$' "$REPO/.goreleaser.yaml" >"$gr/.goreleaser.yaml"
 n=$("$gr/scripts/expected-artifacts.sh" | wc -l | tr -d ' ')
-if [ "$n" = "32" ]; then
+if [ "$n" = "36" ]; then
   echo "  ok   the list follows .goreleaser.yaml"
 else
-  echo "  FAIL dropping darwin left $n names, expected 32"; fail=1
+  echo "  FAIL dropping darwin left $n names, expected 36"; fail=1
 fi
 
 echo "== What a bump actually writes =="
@@ -203,7 +204,7 @@ echo "== What a bump actually writes =="
 # proves it refuses things. This proves it succeeds: the release job runs it on
 # main and commits whatever it produced, so a sed that quietly stops matching
 # would ship a release whose bootstraps ask for a version that was never tagged.
-# Fifteen pins across two syntaxes, and the PowerShell ones arrived after this
+# Pins across two syntaxes, and the PowerShell ones arrived after this
 # script did — exactly the drift this catches.
 # It runs against a copy — the script cds to its own parent, so the copy is the
 # only way to exercise the real writes without dirtying the working tree.
@@ -217,11 +218,12 @@ echo "== What a bump actually writes =="
     cursor/cursor-on-event.ps1 codex/codex-on-event.ps1 \
     copilot/copilot-on-event.ps1 opencode-v2/opencode-v2-on-event.sh \
     opencode-v2/opencode-v2-on-event.ps1 copilot-app/copilot-app-on-event.ps1 \
-    pi/pi-on-event.sh pi/pi-on-event.ps1 ) | tar xf - -C "$sandbox"
+    pi/pi-on-event.sh pi/pi-on-event.ps1 \
+    devin/.devin-plugin/plugin.json devin/devin-on-event.sh devin/devin-on-event.ps1 ) | tar xf - -C "$sandbox"
 
 if out=$("$sandbox/scripts/version.sh" set 9.9.9 2>&1); then
   case "$out" in
-    *"all 23 pins agree on 9.9.9"*) echo "  ok   a bump rewrites every pin" ;;
+    *"all 26 pins agree on 9.9.9"*) echo "  ok   a bump rewrites every pin" ;;
     *) echo "  FAIL a bump rewrites every pin"; printf '    %s\n' "$out"; fail=1 ;;
   esac
   # Named individually, because `check` compares the pins to each other: were a
@@ -229,14 +231,14 @@ if out=$("$sandbox/scripts/version.sh" set 9.9.9 2>&1); then
   # the old version — and check would pass.
   for f in claude/claude-on-event.sh cursor/cursor-on-event.sh \
            codex/codex-on-event.sh copilot/copilot-on-event.sh opencode-v2/opencode-v2-on-event.sh \
-           copilot-app/copilot-app-on-event.sh pi/pi-on-event.sh; do
+           copilot-app/copilot-app-on-event.sh pi/pi-on-event.sh devin/devin-on-event.sh; do
     grep -q '^VERSION="9.9.9"$' "$sandbox/$f" \
       || { echo "  FAIL $f still pins $(grep -m1 '^VERSION=' "$sandbox/$f")"; fail=1; }
   done
   # PowerShell pins the same version in its own syntax, so its rewrite is a
   # separate sed that can drift on its own.
   for f in cursor/cursor-on-event.ps1 codex/codex-on-event.ps1 copilot/copilot-on-event.ps1 opencode-v2/opencode-v2-on-event.ps1 \
-           copilot-app/copilot-app-on-event.ps1 pi/pi-on-event.ps1; do
+           copilot-app/copilot-app-on-event.ps1 pi/pi-on-event.ps1 devin/devin-on-event.ps1; do
     grep -q "^\$Version = '9.9.9'$" "$sandbox/$f" \
       || { echo "  FAIL $f did not get the new version"; fail=1; }
   done
@@ -246,12 +248,57 @@ if out=$("$sandbox/scripts/version.sh" set 9.9.9 2>&1); then
     || { echo "  FAIL package-lock.json root package version was not rewritten"; fail=1; }
   [ "$(jq -r .version "$sandbox/pi/package.json")" = "9.9.9" ] \
     || { echo "  FAIL pi/package.json was not rewritten"; fail=1; }
+  [ "$(jq -r .version "$sandbox/devin/.devin-plugin/plugin.json")" = "9.9.9" ] \
+    || { echo "  FAIL Devin plugin manifest was not rewritten"; fail=1; }
   # The refusal, now that every pin in the sandbox reads 9.9.9.
   refuse "a bump to the version already pinned" "nothing to prepare" -- \
     "$sandbox/scripts/version.sh" set 9.9.9
 else
   echo "  FAIL a bump rewrites every pin: exited non-zero"; printf '    %s\n' "$out"; fail=1
 fi
+
+echo "== Unreleased Devin assets do not bypass release verification =="
+mkdir -p "$sandbox/mock-bin"
+cat >"$sandbox/mock-bin/curl" <<'CURL'
+#!/usr/bin/env bash
+url="${!#}"
+if [[ "$url" == */checksums.txt ]]; then
+  if [[ " $* " != *" -sI "* ]]; then
+    printf 'fixture  claude-on-event-windows-amd64.exe\n'
+    if [ "$DEVIN_ASSETS" != absent ]; then
+      printf 'fixture  devin-on-event-linux-amd64\n'
+    fi
+  fi
+  printf '200'
+elif [[ "$url" == */devin-on-event-* ]] &&
+     { [ "$DEVIN_ASSETS" = absent ] ||
+       { [ "$DEVIN_ASSETS" = partial ] && [[ "$url" == *windows-arm64.exe ]]; }; }; then
+  printf '404'
+else
+  printf '200'
+fi
+CURL
+chmod +x "$sandbox/mock-bin/curl"
+for mode in absent partial complete; do
+  for strict in no yes; do
+    flags=()
+    [ "$strict" = no ] || flags=(--strict)
+    status=0
+    out=$(PATH="$sandbox/mock-bin:$PATH" DEVIN_ASSETS="$mode" \
+      "$REPO/scripts/verify-release-assets.sh" "${flags[@]}" 0.1.35 2>&1) || status=$?
+    want=0
+    if [ "$mode" = partial ] || { [ "$mode" = absent ] && [ "$strict" = yes ]; }; then
+      want=1
+    fi
+    if [ "$status" -eq "$want" ]; then
+      echo "  ok   Devin assets=$mode strict=$strict"
+    else
+      echo "  FAIL Devin assets=$mode strict=$strict: exit $status, expected $want"
+      printf '    %s\n' "$out"
+      fail=1
+    fi
+  done
+done
 
 [ "$fail" -eq 0 ] || exit 1
 echo "PASS: the planner tags, bumps and flags every dispatch as documented"

@@ -44,7 +44,7 @@
 #       YAML-frontmatter config carrying your OTLP URL + auth token (chmod 600).
 #
 # Amp loads a directory plugin: there is no shell hook and no settings file to
-# register, so unlike install-codex.sh / install-cursor.sh this writes nothing
+# register, so unlike install-codex.sh / install-grok-build.sh this writes nothing
 # outside the plugin directory and the config file. There is no connectivity
 # check either — amp-on-event only accepts a completed turn, not a probe event.
 #
@@ -339,7 +339,7 @@ else
 
   # index.ts comes from the tagged ref rather than the release: it is source, not
   # a build artifact, and the tag carries the exact copy the helper was built
-  # with. Same mechanism install-cursor.sh uses for its plugin files.
+  # with. Same mechanism install-grok-build.sh uses for its plugin files.
   info "downloading index.ts..."
   INDEX_TMP="$INDEX_PATH.tmp.$$"
   fetch "$RAW_BASE/amp/index.ts" "$INDEX_TMP" \

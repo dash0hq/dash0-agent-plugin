@@ -24,7 +24,7 @@ The more kinds of span they reach, the more this spec covers. The ones that matt
 - a skill: [skill-invocation-is-named-on-the-tool-span](../skills/skill-invocation-is-named-on-the-tool-span.md).
 
 The app forwards a payload whose keys the plugin does not choose: the extension trims each event to
-a list, but the binary copies whatever reaches it. Cursor shipped five raw keys this way, among them
+a list, but the binary copies whatever reaches it. Grok Build shipped five raw keys this way, among them
 a JSON array of absolute paths. The contract in `DEVELOPMENT.md` is maintained by hand and the
 pipeline never reads it, so a key outside it is a defect either in the export or in the document.
 

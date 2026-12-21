@@ -6,7 +6,7 @@
 events.jsonl
 dist/
 bin/
-test/capture/cursor/captured/
+test/capture/grok-build/captured/
 test/capture/copilot/captured/
 cover.out
 __pycache__/

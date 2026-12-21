@@ -103,9 +103,9 @@ type Config struct {
 	AuthToken    string
 	Dataset      string
 	AgentName    string
-	HarnessName  string // coding agent platform identity (e.g. "claude-code", "cursor")
+	HarnessName  string // coding agent platform identity (e.g. "claude-code", "grok-build")
 	TeamName     string // when set, tag all spans with the dash0.team.name attribute
-	Provider     string // fallback gen_ai.provider.name for events whose model can't be inferred (e.g. SessionStart, PreToolUse). Set by the entrypoint based on host runtime; Cursor leaves it empty since each call's provider is derived from event["model"].
+	Provider     string // fallback gen_ai.provider.name for events whose model can't be inferred (e.g. SessionStart, PreToolUse). Set by the entrypoint based on host runtime; Grok Build leaves it empty since each call's provider is derived from event["model"].
 	OmitUserInfo bool   // when true, hash user.name and omit user.email (both span attributes)
 	OmitIO       bool   // when true (default), omit tool inputs/outputs and prompt/response content
 	Debug        bool   // when true, print OTel payloads to stderr (and DebugFile if set)
@@ -440,15 +440,15 @@ var attrSkipKeys = map[string]bool{
 	// interrupted session gets a turn at all. So "reason" exported on that span.
 	"reason": true,
 
-	// Cursor session bookkeeping. All four are on every Cursor hook payload, so
+	// Grok Build session bookkeeping. All four are on every Grok Build hook payload, so
 	// they reached every chat and execute_tool span until they were denied here.
 	//
-	// conversation_id is the session id under a second name. Cursor puts the
+	// conversation_id is the session id under a second name. Grok Build puts the
 	// same value in session_id, which attrKeyMap exports as
 	// gen_ai.conversation.id, so the raw field only duplicated it on an
 	// unnamespaced key. Denying it does not cost the conversation id: that comes
-	// from session_id, and every Cursor payload carries both.
-	// generation_id is Cursor's prompt_id — it groups the spans of one turn,
+	// from session_id, and every Grok Build payload carries both.
+	// generation_id is Grok Build's prompt_id — it groups the spans of one turn,
 	// which the trace already does through parenting.
 	// cursor_version names the host build. gen_ai.harness.name says which agent
 	// produced the span, and no other runtime exports its version; a version
@@ -462,7 +462,7 @@ var attrSkipKeys = map[string]bool{
 	"cursor_version":  true,
 	"workspace_roots": true,
 
-	// Cursor's postToolUseFailure bookkeeping, and the one of these five that a
+	// Grok Build's postToolUseFailure bookkeeping, and the one of these five that a
 	// plain probe cannot reach: it is on the failure payload only. It says
 	// "error", which the span's own ERROR status and exception.message already
 	// say, and it arrives unnamespaced like the rest.
@@ -470,7 +470,7 @@ var attrSkipKeys = map[string]bool{
 
 	// UserPromptSubmit bookkeeping, denied for the InstructionsLoaded reason
 	// above: no span today, so this only has to hold when that changes.
-	// attachments is Cursor's, and is user content. chat_span_id is no source's
+	// attachments is Grok Build's, and is user content. chat_span_id is no source's
 	// — pipeline.go stamps it on every UserPromptSubmit — so it would leak on
 	// all four runtimes at once.
 	"attachments":  true,
@@ -509,7 +509,7 @@ var userInfoKeys = map[string]bool{
 
 // userIdentityKeys lists event fields that identify the user outright, so
 // Config.OmitUserInfo drops them instead of redacting them. user_email is
-// Cursor's signed-in account.
+// Grok Build's signed-in account.
 var userIdentityKeys = map[string]bool{
 	"user_email": true,
 }
@@ -847,7 +847,7 @@ func toolVCSSpanAttributes(event map[string]any) []Attribute {
 // result. Returns nil outside a repository.
 //
 // User identity is NOT here: it is emitted by identitySpanAttributes, which
-// must run even outside a repository (Cursor spawns hooks with a CWD that isn't
+// must run even outside a repository (Grok Build spawns hooks with a CWD that isn't
 // always a working tree, and the user is still the user).
 func vcsInfoAttributes(info *vcs.Info) []Attribute {
 	if info == nil {

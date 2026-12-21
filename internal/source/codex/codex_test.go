@@ -490,7 +490,7 @@ func writeRollout(t *testing.T, rateLimits string) string {
 }
 
 // A full rate_limits block lands on the span under the harness-neutral
-// dash0.gen_ai.* namespace — the same problem exists for Claude Code, Cursor and
+// dash0.gen_ai.* namespace — the same problem exists for Claude Code, Grok Build and
 // Copilot, so one consumer-side label should serve all four.
 func TestNormalizeEmitsRateLimits(t *testing.T) {
 	path := writeRollout(t, `{"limit_id":"codex","plan_type":"pro",`+

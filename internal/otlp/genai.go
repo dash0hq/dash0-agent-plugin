@@ -18,8 +18,8 @@ import "strings"
 //	grok-*                                   → x_ai
 //	deepseek-*                               → deepseek
 //	mistral-*                                → mistral_ai
-//	cursor-auto                              → cursor (non-standard;
-//	                                            Cursor's Auto router does
+//	cursor-auto                              → grok-build (non-standard;
+//	                                            Grok Build's Auto router does
 //	                                            not surface the chosen
 //	                                            provider, so we tag the
 //	                                            host instead)
@@ -32,7 +32,7 @@ func ProviderForModel(model string) string {
 	case model == "":
 		return ""
 	case model == "cursor-auto":
-		return "cursor"
+		return "grok-build"
 	case strings.HasPrefix(model, "claude-"):
 		return "anthropic"
 	case strings.HasPrefix(model, "gpt-"),
@@ -54,7 +54,7 @@ func ProviderForModel(model string) string {
 }
 
 // resolveProvider picks the gen_ai.provider.name value for an OTLP export.
-// Per-event model wins (Cursor sessions can mix providers); cfg.Provider is
+// Per-event model wins (Grok Build sessions can mix providers); cfg.Provider is
 // the runtime-level fallback (Claude Code sets "anthropic" so non-LLM events
 // like SessionStart still carry a provider tag). With cfg.PreferProvider, a
 // non-empty cfg.Provider wins instead.

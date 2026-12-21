@@ -38,7 +38,7 @@ builds:
     main: ./cmd/claude-on-event
     binary: "claude-on-event-{{ .Os }}-{{ .Arch }}"
     no_unique_dist_dir: true
-  - id: cursor-on-event
+  - id: grok-build-on-event
     env:
       - CGO_ENABLED=0
     ldflags:
@@ -51,8 +51,8 @@ builds:
       - amd64
       - arm64
     dir: ./
-    main: ./cmd/cursor-on-event
-    binary: "cursor-on-event-{{ .Os }}-{{ .Arch }}"
+    main: ./cmd/grok-build-on-event
+    binary: "grok-build-on-event-{{ .Os }}-{{ .Arch }}"
     no_unique_dist_dir: true
   - id: codex-on-event
     env:
@@ -177,7 +177,7 @@ notarize:
         key: "{{ .Env.MACOS_NOTARY_KEY }}"
         wait: true
         timeout: 15m
-    - { <<: *notarize, ids: [cursor-on-event] }
+    - { <<: *notarize, ids: [grok-build-on-event] }
     - { <<: *notarize, ids: [codex-on-event] }
     - { <<: *notarize, ids: [copilot-on-event] }
     - { <<: *notarize, ids: [opencode-v2-on-event] }

@@ -32,7 +32,7 @@ carry a fractional second — `qa-compare.widen` parses `%Y-%m-%dT%H:%M:%S.%f%z`
 and `date -u` cannot emit one portably on macOS, which is what the driver's
 `stamp()` helper is for.
 
-**Amp's surplus class is different from Cursor's.** Cursor's problem was
+**Amp's surplus class is different from Grok Build's.** Grok Build's problem was
 `eventAttributes` copying raw hook fields; amp has none of that, because the
 bridge builds a typed `Turn` envelope rather than forwarding a payload. Every
 surplus found on amp so far has been the other kind: a **deliberate export that

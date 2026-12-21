@@ -32,7 +32,7 @@ func TestProviderForModel(t *testing.T) {
 		{"grok-4", "x_ai"},
 		{"deepseek-v3", "deepseek"},
 		{"mistral-large", "mistral_ai"},
-		{"cursor-auto", "cursor"},
+		{"cursor-auto", "grok-build"},
 		{"default", ""},
 		{"some-unknown-model", ""},
 	}
@@ -69,6 +69,6 @@ func TestResolveProviderUnknownModelFallsBackToConfig(t *testing.T) {
 
 func TestResolveProviderEmptyWhenNoSignal(t *testing.T) {
 	event := map[string]any{"hook_event_name": "PreToolUse"}
-	cfg := Config{} // Cursor entrypoint shape: no Provider set
+	cfg := Config{} // Grok Build entrypoint shape: no Provider set
 	assert.Equal(t, "", resolveProvider(event, cfg))
 }

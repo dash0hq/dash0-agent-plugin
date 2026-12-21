@@ -41,7 +41,7 @@ MANIFESTS=(
 NPM_PACKAGES=(opencode-v2 pi)
 BOOTSTRAPS=(
   claude/claude-on-event.sh
-  cursor/cursor-on-event.sh
+  grok-build/grok-build-on-event.sh
   codex/codex-on-event.sh
   copilot/copilot-on-event.sh
   opencode-v2/opencode-v2-on-event.sh
@@ -51,7 +51,7 @@ BOOTSTRAPS=(
 # The Windows bootstraps, which pin the same version in PowerShell syntax. There
 # is no Claude one: its hook runs the POSIX script.
 PS_BOOTSTRAPS=(
-  cursor/cursor-on-event.ps1
+  grok-build/grok-build-on-event.ps1
   codex/codex-on-event.ps1
   copilot/copilot-on-event.ps1
   opencode-v2/opencode-v2-on-event.ps1

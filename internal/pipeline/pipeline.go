@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // Package pipeline is the source-agnostic engine that turns normalized hook
-// events into OTLP spans. Both the Claude Code and Cursor entrypoints feed
+// events into OTLP spans. Both the Claude Code and Grok Build entrypoints feed
 // already-normalized events into Process; this package owns trace context
 // lifecycle, span emission, and per-session scratch state.
 package pipeline
@@ -29,7 +29,7 @@ import (
 
 // Result is the structured output of Process. Source-specific entrypoints render
 // Messages via their own hook output contract (Claude Code emits JSON on stdout
-// with systemMessage/additionalContext; Cursor uses a different contract).
+// with systemMessage/additionalContext; Grok Build uses a different contract).
 type Result struct {
 	Messages []Message
 }
@@ -601,11 +601,11 @@ func sendLLMTrace(event map[string]any, cfg otlp.Config, ts time.Time, dataDir s
 		}
 	}
 	if transcriptPath != "" {
-		// Token usage is sourced two ways across agents. Some (Codex, Cursor)
+		// Token usage is sourced two ways across agents. Some (Codex, Grok Build)
 		// inject gen_ai.usage.* upstream in their normalizer, before Process runs;
 		// others (Claude Code) leave usage on the transcript for us to read here.
 		// Only take the transcript path when usage isn't already present — this
-		// also keeps Codex/Cursor out of the Claude-format read and its wait below.
+		// also keeps Codex/Grok Build out of the Claude-format read and its wait below.
 		if _, usagePresent := event["gen_ai.usage.input_tokens"]; !usagePresent {
 			// The transcript (Claude Code format) is flushed asynchronously, so a
 			// completed turn (failed==false) may still end at a mid-turn tool_use

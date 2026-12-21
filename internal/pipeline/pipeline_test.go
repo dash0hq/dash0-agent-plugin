@@ -434,7 +434,7 @@ func TestProcess_Stop_EmitsChatSpanAndClearsContext(t *testing.T) {
 	assert.Nil(t, ctx, "Stop must clear trace context so SessionEnd does not duplicate")
 }
 
-// Agents that inject gen_ai.usage.* upstream (Codex, Cursor) must not go through
+// Agents that inject gen_ai.usage.* upstream (Codex, Grok Build) must not go through
 // the Claude-format transcript read at Stop — it would clobber their counts and
 // burn the flush-wait budget parsing a non-Claude rollout. When usage is already
 // present, the transcript is left untouched.
@@ -1474,7 +1474,7 @@ func TestProcess_PostToolUse_DoesNotWaitWhenTranscriptNamesNoModel(t *testing.T)
 	}
 }
 
-// A source that puts the model on the event itself (Cursor, Copilot) is taken at
+// A source that puts the model on the event itself (Grok Build, Copilot) is taken at
 // its word, with no transcript read and no wait.
 func TestProcess_PostToolUse_KeepsModelSuppliedByTheSource(t *testing.T) {
 	url, spans, mu := mockOTLPServer(t)

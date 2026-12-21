@@ -92,6 +92,6 @@ between the two is untested on both sides.
 byte for byte; the gate is also narrow, firing only for a tool named `skill`.
 `TestExtractSkillName` pins all of it, including `skill beats name` and
 `empty skill falls back to name`. This machine's QA token is scoped to the
-amp dataset alone, so the claude, codex, copilot and cursor skill specs could **not**
+amp dataset alone, so the claude, codex, copilot and grok-build skill specs could **not**
 be re-run here — the unit tests are the evidence, and those four specs should
 be re-run wherever their datasets are reachable.

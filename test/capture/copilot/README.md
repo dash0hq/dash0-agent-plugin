@@ -12,7 +12,7 @@ is git-ignored.
 1. **Payload format / the D2 question** — does registering **PascalCase** event
    names make the CLI emit the VS-Code-compatible **snake_case** (Claude-shaped)
    payload, while camelCase yields camelCase? This decides whether the normalizer
-   is near-identity or Cursor-sized. We register both casings at once (labelled
+   is near-identity or Grok Build-sized. We register both casings at once (labelled
    `camel` / `pascal`) so a single session captures both shapes side by side.
 2. **How the payload is delivered** — docs don't say. The capture script reads
    stdin and also records `argv`; if stdin is empty, inspect argv/env.

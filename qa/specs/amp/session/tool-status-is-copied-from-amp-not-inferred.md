@@ -16,7 +16,7 @@ covers:
 
 The installed plugin plus the QA recorder, exporting to `ampDataset`.
 
-Claude and Cursor each have a `tool-failure-sets-the-span-status` spec. This is
+Claude and Grok Build each have a `tool-failure-sets-the-span-status` spec. This is
 the amp equivalent, and it asserts the opposite outcome, which is why it exists
 as its own spec rather than as a ported copy. **Amp does not classify a nonzero
 shell exit as a tool failure.** The exit code lives inside the tool-shaped

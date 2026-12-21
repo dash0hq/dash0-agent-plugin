@@ -1,5 +1,5 @@
 // Package codex normalizes OpenAI Codex hook payloads into the pipeline's
-// canonical event vocabulary. Unlike Cursor, Codex reuses Claude Code's hook
+// canonical event vocabulary. Unlike Grok Build, Codex reuses Claude Code's hook
 // event names (PascalCase: SessionStart, PreToolUse, PostToolUse, Stop, …) and
 // field names (session_id, tool_name, tool_input, tool_response, tool_use_id,
 // prompt, last_assistant_message, agent_id, agent_type, …), so this normalizer
@@ -15,7 +15,7 @@
 // agent_transcript_path for a sub-agent) rather than the hook payload, so on the
 // stop-family events that produce a chat/invoke_agent span we read the rollout
 // and inject gen_ai.usage.* onto the event (see injectTokenUsage + rollout.go).
-// This mirrors how the Cursor normalizer injects usage; the pipeline's span
+// This mirrors how the Grok Build normalizer injects usage; the pipeline's span
 // builder emits any gen_ai.usage.* keys verbatim, so no pipeline change is
 // needed. The Claude transcript reader the pipeline also runs no-ops on a Codex
 // rollout (its records never carry a top-level "assistant" type), so it never

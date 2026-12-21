@@ -3,7 +3,7 @@ qa_root: qa
 app_kind: plugin
 config_file: qa/config.local.json
 # The last day every check of every runtime ran. 2026-09-01 added and ran the
-# cursor arm and the shared checks, but did not re-run the claude-only, codex-only
+# grok-build arm and the shared checks, but did not re-run the claude-only, codex-only
 # or copilot-only ones, so it is not a full pass. 2026-08-28 did the same for the
 # copilot arm. 2026-10-05 added and ran the opencode arm and the shared checks
 # it depends on, and is not a full pass either.
@@ -48,7 +48,7 @@ spec, learning, finding, and report.
 
 All supported agents are covered here, **one spec tree per runtime**:
 `qa/specs/claude/`, `qa/specs/codex/`, `qa/specs/copilot/`,
-`qa/specs/cursor/`, `qa/specs/opencode-v2/`, `qa/specs/copilot-app/`,
+`qa/specs/grok-build/`, `qa/specs/opencode-v2/`, `qa/specs/copilot-app/`,
 `qa/specs/amp/` and `qa/specs/pi/`, each split by topic underneath. Each spec also names its
 runtime in frontmatter, so the area and the field cannot drift apart. The split
 is by runtime rather than by topic because a run is one driver, one credential
@@ -57,12 +57,12 @@ topic area spanning runtimes would need different drivers mid-run. A spec writte
 one runtime says nothing about the others. They share the Go pipeline and
 therefore share most invariants, but they differ in what a run can prove:
 
-| | claude | codex | copilot | cursor | opencode | copilot-app | amp |
+| | claude | codex | copilot | grok-build | opencode | copilot-app | amp |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Driver | `qa/tools/qa-session.sh` | `qa/tools/qa-session-codex.sh` | `qa/tools/qa-session-copilot.sh` | `qa/tools/qa-session-cursor.sh`, through a pty | `qa/tools/qa-session-opencode-v2.sh`, against a private `opencode serve` | a runner: an agent session in the app, using `create_session` and `send_session_message`; `qa/tools/qa-app-run.py` prepares and collects | `qa/tools/qa-session-amp.sh` |
+| Driver | `qa/tools/qa-session.sh` | `qa/tools/qa-session-codex.sh` | `qa/tools/qa-session-copilot.sh` | `qa/tools/qa-session-grok-build.sh`, through a pty | `qa/tools/qa-session-opencode-v2.sh`, against a private `opencode serve` | a runner: an agent session in the app, using `create_session` and `send_session_message`; `qa/tools/qa-app-run.py` prepares and collects | `qa/tools/qa-session-amp.sh` |
 | What is under test | the plugin **as this machine has it installed** | the shipped install path, **provisioned into a throwaway home** | the shipped marketplace install, **provisioned into a throwaway home** | the machine's own registration, which must be the **shipped wrapper** | this checkout's `opencode-v2/` package and working-tree exporter, **loaded from a throwaway config** | the **machine's own** user-level extension and the bootstrap's binary cache, both checked to be the working tree's | the plugin **as this machine has it installed**, built from source; there is no shipped install path yet |
-| Who configures it | the managed install; QA cannot | QA, from `qa/config.local.json` | QA, from `qa/config.local.json` | QA, from `qa/config.local.json`, through `CURSOR_PLUGIN_OPTION_*` | QA, from `qa/config.local.json`, as plugin options in a generated `opencode.json` | QA, through a project config `qa-app-run.py` writes into the session's worktree | the machine's `~/.amp/dash0-agent-plugin.local.md`, **except the dataset**, which QA redirects with `AMP_PLUGIN_OPTION_DATASET` |
-| Second channel | the transcript, via `claude-code-usage-audit.py` | the rollout, via `qa/tools/qa-rollout.py` (usage only) | the native-OTel file, via `qa/tools/qa-otel.py` (usage **and** tool spans) | the transcript, via `qa/tools/qa-transcript-cursor.py` (turns only; **no usage**) | `opencode session export`, via `qa/tools/qa-compare-opencode-v2.py` (turns, tools **and** per-step usage) | `events.jsonl`, the app's own session log (structure only; **no usage**) | `--stream-json` stdout. **Not** `amp threads export`: the plugin reads that itself |
+| Who configures it | the managed install; QA cannot | QA, from `qa/config.local.json` | QA, from `qa/config.local.json` | QA, from `qa/config.local.json`, through `GROK_BUILD_PLUGIN_OPTION_*` | QA, from `qa/config.local.json`, as plugin options in a generated `opencode.json` | QA, through a project config `qa-app-run.py` writes into the session's worktree | the machine's `~/.amp/dash0-agent-plugin.local.md`, **except the dataset**, which QA redirects with `AMP_PLUGIN_OPTION_DATASET` |
+| Second channel | the transcript, via `claude-code-usage-audit.py` | the rollout, via `qa/tools/qa-rollout.py` (usage only) | the native-OTel file, via `qa/tools/qa-otel.py` (usage **and** tool spans) | the transcript, via `qa/tools/qa-transcript-grok-build.py` (turns only; **no usage**) | `opencode session export`, via `qa/tools/qa-compare-opencode-v2.py` (turns, tools **and** per-step usage) | `events.jsonl`, the app's own session log (structure only; **no usage**) | `--stream-json` stdout. **Not** `amp threads export`: the plugin reads that itself |
 | Harness's own figures | `claude -p --output-format json`, including cost | `codex exec --json`; Codex reports no cost | `copilot --output-format json`; output tokens and AI credits, no input tokens | none. The TUI has no machine-readable output | `opencode run --format json`, kept but not compared | none | `--stream-json` events, and `amp threads usage <id>` |
 | Sees what was sent | no | yes, through the plugin's debug log | yes, through the plugin's debug log | yes, through the plugin's debug log | yes, through the plugin's debug log | yes, through the plugin's debug log | yes, through the plugin's debug log |
 | Session id | pinned with `--session-id` | discovered from the recording | pinned with `--session-id` | discovered from the recording | discovered from `opencode run --format json` | from `get_session`, passed to `collect --session-id` | the thread id, discovered from the run; amp has no `--session-id` |
@@ -150,7 +150,7 @@ The other four arms were deliberately **not** moved. `claude` structurally
 cannot: its dataset comes from a managed `remote-settings.json` that QA cannot
 change, which is the whole reason
 `qa-reads-the-environment-the-plugin-writes-to` exists. Moving `codex`,
-`copilot` and `cursor` is possible, since QA provisions those, but it is a
+`copilot` and `grok-build` is possible, since QA provisions those, but it is a
 separate change with its own re-verification and is not done here.
 
 Amp takes the machine's install for the same reason `claude` does, but not for
@@ -169,11 +169,11 @@ below for what an orb has to have before the arm is worth running.
 The asymmetry is not a preference, it is what each host allows. Claude Code's
 options arrive from a managed `remote-settings.json` that beats every override,
 so QA has to take the install as it finds it. Codex and Copilot have no managed
-layer at all, so QA provisions one and gets a hermetic run in exchange. Cursor
+layer at all, so QA provisions one and gets a hermetic run in exchange. Grok Build
 sits between the two and allows exactly one of the pair: its stored login does
 not travel — a copied `cli-config.json` does not authenticate, and
 `CURSOR_CONFIG_DIR` moves the configuration without moving where hooks are read
-from — so the registration must be the machine's. But Cursor passes the
+from — so the registration must be the machine's. But Grok Build passes the
 launcher's environment to hook processes, which Copilot does not, so QA can point
 that registration at the QA target for the duration of the run and nothing else
 changes.
@@ -192,11 +192,11 @@ and tool span comes from there. Its cost figure stays in the file, deliberately.
 - a Copilot run has exactly one fully independent record, the hook lifecycle,
   and it can only speak for turns.
 
-**Cursor inverts a different thing, and it is the second channel rather than the
+**Grok Build inverts a different thing, and it is the second channel rather than the
 first.** Its hook recording is the pipeline's whole input, exactly as on Claude
 and Codex, so it implies every span and the `hooks` column is a real expectation
 for all three span types. What it lacks is a second reading of a token count.
-Cursor exposes usage in one place, the `afterAgentResponse` payload, and that
+Grok Build exposes usage in one place, the `afterAgentResponse` payload, and that
 payload is the plugin's input; the agent transcript carries no number of any
 kind. So
 
@@ -206,23 +206,23 @@ kind. So
   entries, and that is the whole of what it corroborates;
 - its tool count is printed and never compared. It is a superset in another
   vocabulary: measured 2026-09-01, 15 `tool_use` blocks against 11 hooks,
-  because Cursor collapses `Glob` and `Grep` into one hook name and records
+  because Grok Build collapses `Glob` and `Grep` into one hook name and records
   internal plumbing that fires no hook at all.
 
-A cursor spec can therefore assert that a token count is *scoped* correctly —
+A grok-build spec can therefore assert that a token count is *scoped* correctly —
 turn 2 is not turn 1 plus turn 2 — and never that it is correct.
 
 **What each runtime therefore cannot answer.** A `claude` run cannot see the
 bytes the plugin sent, so questions about the wire belong in `test/e2e/`. A
 `codex` or `copilot` run cannot tell you whether that CLI's install on this
-machine is configured correctly, because it does not use it — a `cursor` run is
+machine is configured correctly, because it does not use it — a `grok-build` run is
 the opposite and says nothing about any install but this machine's. A `copilot`
-run cannot independently confirm a token count, and a `cursor` run cannot either,
+run cannot independently confirm a token count, and a `grok-build` run cannot either,
 for the reasons above. No runtime's result carries over to another: a fix
 verified on `claude` is unverified on `codex` until a `codex` spec says
-otherwise, and the same for `copilot` and `cursor`.
+otherwise, and the same for `copilot` and `grok-build`.
 
-`test/contracts/cursor.sh` and `test/e2e/` still own what no session can reach on
+`test/contracts/grok-build.sh` and `test/e2e/` still own what no session can reach on
 this runtime: the installer's own behaviour, the uninstaller's, and the bytes on
 the wire.
 
@@ -284,7 +284,7 @@ Three sharp edges, each measured on 2026-11-13:
 
 ## Layout
 
-- specs:     qa/specs/<runtime>/<topic>/   (`claude/session`, `codex/subagents`, `copilot/turns`, `cursor/mcp`, `opencode-v2/turns`, ...)
+- specs:     qa/specs/<runtime>/<topic>/   (`claude/session`, `codex/subagents`, `copilot/turns`, `grok-build/mcp`, `opencode-v2/turns`, ...)
 - learnings: qa/learnings/
 - findings:  qa/findings/        (open spec failures only; a fixed one is deleted)
 - runs:      qa/runs/            (gitignored)
@@ -307,9 +307,9 @@ chmod 600 qa/config.local.json
 | --- | --- | --- |
 | `apiUrl` | Where spans are read from | Must be the API host, not the ingress host. The two differ only in a hostname prefix, and pointing at the wrong one fails as a connection error rather than an auth error. |
 | `appUrl` | UI base for a session link | Only used to build a human link. `internal/sessionurl/sessionurl.go` derives the same value from the ingress host, so a mismatch here means a report links somewhere the spans are not. |
-| `ingestUrl` | Where the plugin is expected to write | For `claude`, nothing is sent here: it exists so a check can prove QA reads the environment the plugin writes to. For `codex`, `copilot` and `cursor`, this is where the install actually exports. |
-| `authToken` | Reads spans back, and for `codex`, `copilot` and `cursor` also ingests them | A live token, and it must do **both**. The `claude` runtime only reads, so a read-scoped token is enough there. The other two provision the install and hand this same token to the plugin, and a token that cannot ingest 401s on every export — a run that looks perfectly healthy and reports zero spans. `ingest-token-reaches-the-ingress` proves it before a session is paid for. The two permissions really are separate, so reading is no guarantee of ingesting: measured 2026-08-26, an ingest-scoped token answers a query with `403 ... *:read permission is required`, and measured 2026-08-28, an access token copied out of the `dash0` CLI's own profile gets `401` from the ingress. Ask the team for the QA token rather than improvising one from a CLI profile. |
-| `dataset` | The dataset to read, and for `codex`, `copilot` and `cursor` to write. **Not used by the `amp` arm** | Must be the installed plugin's `DATASET`, which is `default`, not `qa`. Reading a *different readable* dataset returns an empty result that looks exactly like the plugin having sent nothing. |
+| `ingestUrl` | Where the plugin is expected to write | For `claude`, nothing is sent here: it exists so a check can prove QA reads the environment the plugin writes to. For `codex`, `copilot` and `grok-build`, this is where the install actually exports. |
+| `authToken` | Reads spans back, and for `codex`, `copilot` and `grok-build` also ingests them | A live token, and it must do **both**. The `claude` runtime only reads, so a read-scoped token is enough there. The other two provision the install and hand this same token to the plugin, and a token that cannot ingest 401s on every export — a run that looks perfectly healthy and reports zero spans. `ingest-token-reaches-the-ingress` proves it before a session is paid for. The two permissions really are separate, so reading is no guarantee of ingesting: measured 2026-08-26, an ingest-scoped token answers a query with `403 ... *:read permission is required`, and measured 2026-08-28, an access token copied out of the `dash0` CLI's own profile gets `401` from the ingress. Ask the team for the QA token rather than improvising one from a CLI profile. |
+| `dataset` | The dataset to read, and for `codex`, `copilot` and `grok-build` to write. **Not used by the `amp` arm** | Must be the installed plugin's `DATASET`, which is `default`, not `qa`. Reading a *different readable* dataset returns an empty result that looks exactly like the plugin having sent nothing. |
 | `piDataset` | The dataset the `pi` arm writes to and reads back, via `PI_PLUGIN_OPTION_DATASET` | A dataset of its own, not `default`. The token must read and ingest it: measured 2026-11-13, a token scoped to `pi-qa` answers `403` for a read of `default` and `401` for an ingest into it. |
 | `ampDataset` | The dataset the `amp` arm writes to and reads back, via `AMP_PLUGIN_OPTION_DATASET` | A dataset of your own, deliberately not `default`, so QA sessions stay out of the shared dataset. The override only works through the harness prefix; `DASH0_DATASET` loses to the machine's config file and silently leaves spans in `default`. |
 | `org` | Organization slug | Informational. |
@@ -317,7 +317,7 @@ chmod 600 qa/config.local.json
 > [!IMPORTANT]
 > **This machine's QA token is scoped to the amp dataset only.** That is what
 > the `amp` arm needs and all it needs. The consequence is that the `claude`,
-> `codex`, `copilot` and `cursor` arms cannot run here: they read and write
+> `codex`, `copilot` and `grok-build` arms cannot run here: they read and write
 > `default`, and `token-reads-the-dataset` fails for them with a 403. Getting a
 > `default`-capable token back is what unblocks them; nothing about their checks
 > changed.
@@ -329,7 +329,7 @@ explicitly.
 
 > [!CAUTION]
 > `authToken` is live, against a shared environment, and on the `codex`,
-> `copilot` and `cursor` runtimes it can write as well as read. It never goes into a ticket, a
+> `copilot` and `grok-build` runtimes it can write as well as read. It never goes into a ticket, a
 > message, a commit, or a screenshot. `qa-compare.py` strips it from any command
 > it prints, and `run-dir-carries-no-real-credential` checks that no run directory
 > picked it up.
@@ -338,7 +338,7 @@ explicitly.
 > **Do not improvise the token out of the `dash0` CLI's profile.** It is tempting,
 > because it is right there and it reads the dataset. It is a short-lived OAuth
 > access token that expires within the hour, and it cannot ingest at all, so a
-> `codex`, `copilot` or `cursor` run configured with it 401s on every export and
+> `codex`, `copilot` or `grok-build` run configured with it 401s on every export and
 > reports zero spans. Both were measured on 2026-08-28. The symptom of the first is
 > `qa-compare.py` and `qa-attrs.py` exiting 2 with `401 invalid or expired OAuth
 > access token` in the middle of an otherwise green run; the symptom of the second
@@ -525,7 +525,7 @@ Two deliberate differences from the launch function:
   launch its own, which is the easy case; a fixed
   `COPILOT_OTEL_FILE_EXPORTER_PATH` is the documented alternative to that
   function and gives one file for both. The shared file is the harder case, and
-  it is what caught the cursor defect below, so it is what the driver does.
+  it is what caught the grok-build defect below, so it is what the driver does.
 
 > [!CAUTION]
 > **Never write a `.copilot/dash0-agent-plugin.local.md` into a QA project.** The
@@ -550,7 +550,7 @@ cannot reach:
 - `QA_COPILOT_RESUME="<second prompt>"` drives a second turn into the same
   session through `copilot --resume=<id>`. One prompt-mode invocation is one
   turn, so without it "this turn's usage" and "the session's usage" are the same
-  number and a per-turn bug is invisible. This is exactly how the cursor defect
+  number and a per-turn bug is invisible. This is exactly how the grok-build defect
   was found.
 - `QA_COPILOT_NO_OTEL=1` runs with native OTel off. That is the plugin's
   documented degradation — a chat span per turn, no usage, no tool spans — and a
@@ -563,12 +563,12 @@ Authoritative shapes: `copilot/hooks.json` for the event list,
 file, `copilot/README.md` for the sub-agent and tool-span design, and
 `DEVELOPMENT.md` for the attribute contract.
 
-### Cursor
+### Grok Build
 
 **QA does not provision the thing under test, and it does not take it as it finds
-it either.** Cursor allows exactly one of the two moves the other runtimes make.
+it either.** Grok Build allows exactly one of the two moves the other runtimes make.
 
-*Why not a throwaway home.* Cursor's stored login does not travel. A copied
+*Why not a throwaway home.* Grok Build's stored login does not travel. A copied
 `cli-config.json` does not authenticate — measured 2026-09-01, a throwaway home
 with that file still failed with `Authentication required` — and
 `CURSOR_CONFIG_DIR`, which does move `hooks.json`'s directory according to the
@@ -577,9 +577,9 @@ from: a session started fine against a redirected config directory and fired not
 one hook from it. So the registration is the machine's `~/.cursor/hooks.json`,
 under the real `HOME`, exactly as on the `claude` runtime.
 
-*Why QA can still configure it.* Cursor passes the launcher's environment to hook
+*Why QA can still configure it.* Grok Build passes the launcher's environment to hook
 processes, which Copilot does not, and `internal/harness` ranks
-`CURSOR_PLUGIN_OPTION_*` above the configuration file. So the driver exports the
+`GROK_BUILD_PLUGIN_OPTION_*` above the configuration file. So the driver exports the
 QA endpoint, token, dataset, team name and debug log for the duration of the
 session, and the developer's own `~/.cursor/dash0-agent-plugin.local.md` loses on
 every key that matters. That is not a nicety: on the machine this was built on the
@@ -604,10 +604,10 @@ edited either.
 > Dash0, and the report read as total telemetry loss. Configuration moved into Go
 > after 0.1.24, so the shipped wrapper exports nothing.
 >
-> The driver compares the registered file against `cursor/cursor-on-event.sh` byte
+> The driver compares the registered file against `grok-build/grok-build-on-event.sh` byte
 > for byte rather than checking the `VERSION=` string, so a hand-edited wrapper at
 > the right version is caught too. The remedy is a re-install.
-> `QA_CURSOR_ALLOW_STALE=1` overrides it for the one case where testing the old
+> `QA_GROK_BUILD_ALLOW_STALE=1` overrides it for the one case where testing the old
 > install *is* the question; the manifest records `wrapper_matches_shipped: false`
 > and `qa-compare.py` warns above the counts.
 
@@ -620,14 +620,14 @@ edited either.
 > is the check for it.
 
 **QA cannot register its own wrapper instead**, and this is why the caution above
-is a refusal rather than a workaround. Cursor honours the user-scope and the
+is a refusal rather than a workaround. Grok Build honours the user-scope and the
 project-scope hook file **together** — measured 2026-09-01, a project file's hooks
 fired and the machine's kept firing — so a second registration of the plugin would
 emit every span twice.
 
 **Two ways the user's own configuration still wins, and the driver stops on
 both.** `auth_token_keychain_service` in `~/.cursor/dash0-agent-plugin.local.md`
-outranks `CURSOR_PLUGIN_OPTION_AUTH_TOKEN` by design, so the session would export
+outranks `GROK_BUILD_PLUGIN_OPTION_AUTH_TOKEN` by design, so the session would export
 with that token instead of the QA one. And `enabled: false` returns before the
 plugin reads anything, so the session emits nothing at all. Neither is a product
 defect and neither is fixable from inside a run, so the driver refuses rather than
@@ -636,24 +636,24 @@ reporting a telemetry loss it caused itself.
 **The driver types into a terminal.** `cursor-agent -p` fires neither
 `beforeSubmitPrompt` nor `afterAgentResponse`, and `afterAgentResponse` is the
 only event carrying usage and the only one that becomes a `chat` span. See
-`### Cursor` under `## Stimulate` for the mechanics, and
-[learnings/cursor-print-mode-fires-no-turn-hooks.md](learnings/cursor-print-mode-fires-no-turn-hooks.md)
+`### Grok Build` under `## Stimulate` for the mechanics, and
+[learnings/grok-build-print-mode-fires-no-turn-hooks.md](learnings/grok-build-print-mode-fires-no-turn-hooks.md)
 for the measurement.
 
 **Auth.** The machine's own `cursor-agent login`. Nothing is passed in and nothing
 is written, so unlike `QA_CODEX_REUSE_LOGIN` a run cannot rotate or invalidate it.
 
-**Knobs.** `QA_MODEL`, `QA_CURSOR_BINARY=working-tree` (build the working tree
+**Knobs.** `QA_MODEL`, `QA_GROK_BUILD_BINARY=working-tree` (build the working tree
 over the run's own cache instead of letting the bootstrap download the release —
 worth defaulting to, since a developer machine's install lags the checkout),
-`QA_CURSOR_RESUME="<second prompt>"` (a second turn typed into the session that is
+`QA_GROK_BUILD_RESUME="<second prompt>"` (a second turn typed into the session that is
 already open — no resume flag and no relaunch, which is a real advantage over the
-other two multi-turn runtimes), `QA_CURSOR_MCP=1` (register the `qa/mcp-fixture/`
-stub at project scope), and `QA_CURSOR_ALLOW_STALE=1` (see above).
+other two multi-turn runtimes), `QA_GROK_BUILD_MCP=1` (register the `qa/mcp-fixture/`
+stub at project scope), and `QA_GROK_BUILD_ALLOW_STALE=1` (see above).
 
-Authoritative shapes: `cursor/hooks.json` for the event list,
-`internal/source/cursor/cursor.go` for how a payload is normalized and which
-events are dropped, `cursor/README.md` for the design, and `DEVELOPMENT.md` for
+Authoritative shapes: `grok-build/hooks.json` for the event list,
+`internal/source/grokbuild/grokbuild.go` for how a payload is normalized and which
+events are dropped, `grok-build/README.md` for the design, and `DEVELOPMENT.md` for
 the attribute contract.
 
 ### OpenCode
@@ -975,20 +975,20 @@ and reports in money. The credits figure is still in the native-OTel file, and
 seeing "cost 2.0 AI credits" in a report is correct, and seeing
 `github.copilot.cost` on a *span* is a regression.
 
-### Cursor
+### Grok Build
 
 ```sh
-qa/tools/qa-session-cursor.sh "<prompt>" [run-id]
+qa/tools/qa-session-grok-build.sh "<prompt>" [run-id]
 qa/tools/qa-compare.py qa/runs/<run-id>          # reads runtime from manifest.json
 qa/tools/qa-attrs.py qa/runs/<run-id>            # runtime-agnostic
-qa/tools/qa-transcript-cursor.py qa/runs/<run-id>   # the transcript channel alone
+qa/tools/qa-transcript-grok-build.py qa/runs/<run-id>   # the transcript channel alone
 ```
 
-The recorder is the same binary and needs no Cursor-specific handling at all.
-Cursor uses Claude Code's payload field names — `hook_event_name`, `session_id`,
+The recorder is the same binary and needs no Grok Build-specific handling at all.
+Grok Build uses Claude Code's payload field names — `hook_event_name`, `session_id`,
 `cwd`, `transcript_path` — so `record/index.jsonl` and `record/events/` have the
-same shape, and `record/transcripts/` holds Cursor agent transcripts. The
-hook-to-span mapping is Cursor's own lowerCamel spelling of the shared one:
+same shape, and `record/transcripts/` holds Grok Build agent transcripts. The
+hook-to-span mapping is Grok Build's own lowerCamel spelling of the shared one:
 
 | recorded event | normalized to | implies |
 | --- | --- | --- |
@@ -998,11 +998,11 @@ hook-to-span mapping is Cursor's own lowerCamel spelling of the shared one:
 | `subagentStop` | `SubagentStop` | one `invoke_agent` |
 
 `sessionStart`, `sessionEnd` and `preToolUse` imply no span, and
-`internal/source/cursor` drops `subagentStart` and the specialized
+`internal/source/grokbuild` drops `subagentStart` and the specialized
 `before*`/`after*` helpers outright.
 
 **The driver is a pty driver, and that is the whole reason this runtime works.**
-`qa/tools/qa-cursor-drive.py` runs `cursor-agent --force --trust` under
+`qa/tools/qa-grok-build-drive.py` runs `cursor-agent --force --trust` under
 `pty.fork()`, types each prompt, and ends with Ctrl-D. Four measurements are baked
 into it, each of which cost a run:
 
@@ -1021,7 +1021,7 @@ into it, each of which cost a run:
 when no `sessionStart` arrived, and `1` when a turn produced no
 `afterAgentResponse` or the session ended without `sessionEnd`. The run directory
 is written either way — `tty.log` and `record/` are how such a run gets diagnosed
-— and then `qa-session-cursor.sh` exits with that code, because the session is
+— and then `qa-session-grok-build.sh` exits with that code, because the session is
 not the stimulus the spec asked for. `qa-compare.py` repeats it as a finding, and
 also compares Dash0's `chat` count against the manifest's requested `turns`. That
 last comparison is the only one that catches a partial run: a two-turn session
@@ -1032,17 +1032,17 @@ Four artifacts are specific to this runtime:
 
 | Artifact | Holds | Read it as |
 | --- | --- | --- |
-| `transcript.jsonl` | Cursor's own agent transcript for the session | an independent record of turns; **not** of tools or tokens |
+| `transcript.jsonl` | Grok Build's own agent transcript for the session | an independent record of turns; **not** of tools or tokens |
 | `tty.log` | the terminal, with escape sequences stripped | what a person would have seen |
 | `plugin-debug.log` | every span the plugin emitted, as it emitted it | the product's output |
 | `plugin-data/` | the run's own binary cache and session state | provenance, and proof the shared cache was untouched |
 
-Cursor has no `--session-id` flag, so the session id is discovered from the
+Grok Build has no `--session-id` flag, so the session id is discovered from the
 recording. **A delegating run records more than one id, and that is normal.** The
-main session is the one that fired `sessionStart`; a Cursor sub-agent runs under
+main session is the one that fired `sessionStart`; a Grok Build sub-agent runs under
 its own freshly minted UUID, fires only `preToolUse` and `postToolUse`, and
 carries no field linking it to the parent. The driver lists those in the manifest
-as `subagent_sessions` and `qa-compare.py` reads that list, because Cursor's
+as `subagent_sessions` and `qa-compare.py` reads that list, because Grok Build's
 sub-agent id — unlike Copilot's `call_` prefix — is indistinguishable from a real
 session and every delegating run otherwise reported "the run id was reused".
 
@@ -1059,9 +1059,9 @@ never drove.
 `qa-attrs.py` needs no runtime switch here either. The first run found five raw
 payload fields reaching every span — `conversation_id`, `generation_id`,
 `cursor_version`, `workspace_roots`, and `failure_type` on the failure path only —
-all now denied in `attrSkipKeys`. There is no Cursor-only documented key: an MCP
+all now denied in `attrSkipKeys`. There is no Grok Build-only documented key: an MCP
 call's server rides on the standard `dash0.gen_ai.tool.mcp_server`, with the
-literal placeholder `cursor` as its value.
+literal placeholder `grok-build` as its value.
 
 ### OpenCode
 
@@ -1171,7 +1171,7 @@ plugin's.
    the session result, and no input tokens anywhere — those cells read `-`, and a
    zero there would read as a real disagreement with Dash0.
 
-   For `cursor`, there is no such channel at all: the interactive TUI has no
+   For `grok-build`, there is no such channel at all: the interactive TUI has no
    machine-readable output, and print mode — which has one — fires no
    `afterAgentResponse` and so produces no turn to report figures about. Every
    cell in that column reads `-`.
@@ -1269,33 +1269,33 @@ Known divergences to check before reporting anything:
   about `exception.message` on this runtime needs a tool that fails at the tool
   level, not a command that fails at the shell level.
 
-- **`cursor`: the transcript's `turn_ended` marker is not a turn count.** Measured
+- **`grok-build`: the transcript's `turn_ended` marker is not a turn count.** Measured
   2026-09-01 on `qa/runs/setup-probe-cursor-turns`: a two-turn session wrote six
   message entries and exactly **one** `turn_ended`. It ends the agent loop, not a
   turn. Counting it reported that healthy run as `chat: Dash0 has 2, the
-  transcript implies 1`. `qa-transcript-cursor.py` counts the `<user_query>`
+  transcript implies 1`. `qa-transcript-grok-build.py` counts the `<user_query>`
   entries instead and reports the markers separately as `loop_ends`.
 
-- **`cursor`: the transcript's tool count is a superset in another vocabulary.**
+- **`grok-build`: the transcript's tool count is a superset in another vocabulary.**
   Measured 2026-09-01 on `qa/runs/probe-cursor-mcp`: 15 `tool_use` blocks against
   11 `postToolUse` hooks and 11 spans, with every one of the four accounted for.
-  Cursor names `Glob` and `Grep` separately in the transcript and reports both as
+  Grok Build names `Glob` and `Grep` separately in the transcript and reports both as
   `Grep` to a hook, and it records internal plumbing that fires no hook at all —
   `GetDynamicTools` and `CallDynamicTool` carried the MCP call, which reached the
   hooks once as `MCP:echo_text`. `qa-compare.py` prints that table and never
   compares it. **Do not "fix" the gap by filtering the internal names**; that
   teaches the harness the product's rule.
 
-- **`cursor`: a delegating run records a second session and produces no span for
+- **`grok-build`: a delegating run records a second session and produces no span for
   it.** Measured 2026-09-01 on `qa/runs/probe-cursor-subagent`. This one is a real
   product gap rather than a reading error, and `qa-compare.py` reports it as a
   finding: the sub-agent's tool calls reach a pipeline with no trace context and
   are dropped silently, `subagentStop` never fires, and the `Task` call gets no
   `postToolUse`. The parent's turn is complete and reconciles perfectly, so
   nothing count-based catches it. See
-  [findings/cursor-subagent-work-produces-no-span.md](findings/cursor-subagent-work-produces-no-span.md).
+  [findings/grok-build-subagent-work-produces-no-span.md](findings/grok-build-subagent-work-produces-no-span.md).
 
-- **`cursor`: a shell command that exits non-zero IS a failed tool**, unlike on
+- **`grok-build`: a shell command that exits non-zero IS a failed tool**, unlike on
   Copilot. Measured 2026-09-01 on `qa/runs/probe-cursor-tool-failure`: `exit 3`
   fired `postToolUseFailure` with `error_message` set, and the span carried status
   code 2 and `exception.message`. So the failure path is reachable here with a
@@ -1363,7 +1363,7 @@ only Dash0 lags.
 
 Last full pass 2026-08-25 for `claude` and `codex`, against plugin 0.1.25,
 `claude` 2.1.238 and codex-cli 0.149.1. The `copilot` checks were added and first
-run 2026-08-28 against plugin 0.1.25 and Copilot CLI 1.0.80. The `cursor` checks
+run 2026-08-28 against plugin 0.1.25 and Copilot CLI 1.0.80. The `grok-build` checks
 were added and first run 2026-09-01 against the working tree at 0.1.26 and
 cursor-agent 2026.08.31-4057e58.
 
@@ -1377,8 +1377,8 @@ a re-emitted `invoke_agent` span. A fourth came from the two-turn probe
 rather than from a check; it is described in
 `copilot-resumed-turn-is-scoped-to-itself`.
 
-On `cursor` there were **five**, the worst of any runtime, and all of the same
-kind: `eventAttributes` copies every payload field nobody denied, and Cursor puts
+On `grok-build` there were **five**, the worst of any runtime, and all of the same
+kind: `eventAttributes` copies every payload field nobody denied, and Grok Build puts
 four of its own on every payload. `conversation_id`, `generation_id`,
 `cursor_version` and `workspace_roots` reached every `chat` and `execute_tool`
 span; `workspace_roots` is the one that mattered, since it is a JSON array of
@@ -1386,11 +1386,11 @@ absolute paths on a raw key `omit_io` does not cover. `failure_type` was the
 fifth and only the failure probe could reach it. All five are denied now and both
 probes re-run with `qa-attrs.py` exiting `0`, at 37 observed keys instead of 41.
 
-The `cursor` pass also turned up two harness defects and one product gap that no
+The `grok-build` pass also turned up two harness defects and one product gap that no
 check would have caught. The harness ones are fixed: the transcript reader counted
 `turn_ended` markers as turns, and `qa-compare.py` reported a sub-agent's session
 as a reused run id. The product gap is open —
-[findings/cursor-subagent-work-produces-no-span.md](findings/cursor-subagent-work-produces-no-span.md).
+[findings/grok-build-subagent-work-produces-no-span.md](findings/grok-build-subagent-work-produces-no-span.md).
 
 The `opencode` checks were added and first run 2026-10-05 against the working
 tree at 0.1.28 and OpenCode 2.0.15. Every one ran green, including `qa-attrs.py`
@@ -1402,7 +1402,7 @@ another one, and skip the `claude`-only ones the same way. The runtime-specific
 blocking checks are `probe-session-agrees-with-what-it-was-fed` for `claude`,
 `codex-probe-session-agrees-with-what-it-was-fed` for `codex`,
 `copilot-probe-session-agrees-with-what-it-was-fed` for `copilot`,
-`cursor-probe-session-agrees-with-what-it-was-fed` for `cursor`,
+`cursor-probe-session-agrees-with-what-it-was-fed` for `grok-build`,
 `opencode-probe-session-agrees-with-what-it-was-fed` for `opencode`, and
 `copilot-app-bootstrap-exports-to-the-target` for `copilot-app`. `amp` has no
 equivalent yet; see the `amp-` checks at the end.
@@ -1460,8 +1460,8 @@ for p in qa/tools/qa-session.sh qa/tools/qa-compare.py qa/tools/qa-attrs.py \
          qa/tools/qa-session-codex.sh qa/tools/qa-rollout.py \
          qa/tools/qa-codex-hooks/main.go \
          qa/tools/qa-session-copilot.sh qa/tools/qa-otel.py \
-         qa/tools/qa-session-cursor.sh qa/tools/qa-cursor-drive.py \
-         qa/tools/qa-transcript-cursor.py \
+         qa/tools/qa-session-grok-build.sh qa/tools/qa-grok-build-drive.py \
+         qa/tools/qa-transcript-grok-build.py \
          qa/tools/qa-session-opencode-v2.sh qa/tools/qa-compare-opencode-v2.py \
          qa/tools/qa-app-run.py qa/tools/qa-amp-dataset-header.py \
          qa/tools/qa-session-amp.sh qa/tools/qa-amp-compare.py \
@@ -1719,7 +1719,7 @@ QA_SWAP_BINARY=1 QA_MODEL=haiku qa/tools/qa-session.sh 'Reply with exactly the w
   payload and a full transcript, and there are two live tokens on this machine
   that could end up in one: `.env`'s ingest token, and `qa/config.local.json`'s
   `authToken`, which `qa-compare.py` passes on a command line and the `codex`,
-  `copilot` and `cursor` drivers hand to a real install.
+  `copilot` and `grok-build` drivers hand to a real install.
 - **after.** config-is-complete
 - **blocking.** true
 - **pass.** `control ok` for each token, then `clean` for every scan. The control
@@ -2201,7 +2201,7 @@ qa/tools/qa-otel.py qa/runs/setup-probe-copilot-turns
 
 ### cursor-toolchain-present
 
-- **proves.** A `cursor` run needs `cursor-agent`, `go`, `python3` and `git` on top
+- **proves.** A `grok-build` run needs `cursor-agent`, `go`, `python3` and `git` on top
   of what the shared checks cover. A missing one surfaces after the scratch project
   is built and, with auth in place, after the session has already been paid for.
   `uuidgen` is deliberately absent from the list: this runtime discovers the session
@@ -2237,12 +2237,12 @@ cursor-agent --version | head -1
 - **blocking.** true
 - **pass.** `registration ok` and a version line.
 - **fail.** `NO HOOKS FILE` or `NO DASH0 HOOK` — install the plugin with
-  `install-cursor.sh` first. `TWO REGISTRATIONS` means `~/.cursor/hooks.json` names
-  more than one `cursor-on-event.sh` path, and every span would be emitted twice;
+  `install-grok-build.sh` first. `TWO REGISTRATIONS` means `~/.cursor/hooks.json` names
+  more than one `grok-build-on-event.sh` path, and every span would be emitted twice;
   clean the file up. `STALE WRAPPER` means the registered file differs from
-  `cursor/cursor-on-event.sh`; re-install, or copy the shipped wrapper over the
+  `grok-build/grok-build-on-event.sh`; re-install, or copy the shipped wrapper over the
   registered path if the registration itself is fine. The driver refuses in this
-  case, and `QA_CURSOR_ALLOW_STALE=1` is the deliberate override.
+  case, and `QA_GROK_BUILD_ALLOW_STALE=1` is the deliberate override.
 - **verified.** 2026-09-01, signals: pass+fail. The fail half was the real
   situation on the machine this was built on, not a provoked one; the pass half ran
   after the shipped wrapper was copied over the registered path.
@@ -2255,14 +2255,14 @@ if not os.path.exists(path):
     sys.exit(f"NO HOOKS FILE: {path}")
 hooks = json.load(open(path)).get("hooks") or {}
 ours = sorted({e.get("command", "") for v in hooks.values() for e in v
-               if "cursor-on-event.sh" in e.get("command", "")})
+               if "grok-build-on-event.sh" in e.get("command", "")})
 if not ours:
     sys.exit(f"NO DASH0 HOOK in {path}")
 if len(ours) > 1:
     sys.exit(f"TWO REGISTRATIONS: {', '.join(ours)}")
 script = ours[0].replace("$HOME", os.path.expanduser("~"))
-if not filecmp.cmp(script, "cursor/cursor-on-event.sh", shallow=False):
-    sys.exit(f"STALE WRAPPER: {script} differs from cursor/cursor-on-event.sh")
+if not filecmp.cmp(script, "grok-build/grok-build-on-event.sh", shallow=False):
+    sys.exit(f"STALE WRAPPER: {script} differs from grok-build/grok-build-on-event.sh")
 print("registration ok:", script)
 print([l.strip() for l in open(script) if l.startswith("VERSION=")][0])
 PY
@@ -2273,7 +2273,7 @@ PY
 - **proves.** Two keys in the developer's own
   `~/.cursor/dash0-agent-plugin.local.md` beat the QA environment, and both produce
   a healthy session whose spans go somewhere else or nowhere.
-  `auth_token_keychain_service` outranks `CURSOR_PLUGIN_OPTION_AUTH_TOKEN` by
+  `auth_token_keychain_service` outranks `GROK_BUILD_PLUGIN_OPTION_AUTH_TOKEN` by
   documented design, so the session would export with that token instead of the QA
   one. `enabled: false` makes the binary return before it reads anything.
 
@@ -2323,12 +2323,12 @@ PY
 - **fail.** `driver WRITES A PROJECT CONFIG` means the driver names that file under
   `$PROJECT`; remove the write. Unlike the codex and copilot drivers, this one
   writes no config file at all — it passes everything through
-  `CURSOR_PLUGIN_OPTION_*` — so any match here is a regression.
+  `GROK_BUILD_PLUGIN_OPTION_*` — so any match here is a regression.
 - **verified.** 2026-09-01, signals: pass+fail. The fail half was provoked on a
   copy of the driver with a `$PROJECT`-scoped write appended.
 
 ```sh
-grep -nE '^[[:space:]]*[^#[:space:]].*dash0-agent-plugin\.local\.md' qa/tools/qa-session-cursor.sh |
+grep -nE '^[[:space:]]*[^#[:space:]].*dash0-agent-plugin\.local\.md' qa/tools/qa-session-grok-build.sh |
   grep -q 'PROJECT' && echo "driver WRITES A PROJECT CONFIG" || echo "driver clean"
 ```
 
@@ -2341,13 +2341,13 @@ grep -nE '^[[:space:]]*[^#[:space:]].*dash0-agent-plugin\.local\.md' qa/tools/qa
   `sessionStart`, skips waiting, types into a terminal that is not up, and exits
   `0` on a session it never drove. The report then reads clean.
 
-  It costs nothing: no Cursor process, no token, no model call. It runs the
+  It costs nothing: no Grok Build process, no token, no model call. It runs the
   driver's own `count` against a two-part fixture.
 - **after.** none
 - **blocking.** true
 - **pass.** `baseline holds`.
 - **fail.** `BASELINE IGNORED` means `count` counted a row from before the
-  baseline; `rows()` in `qa-cursor-drive.py` is what to repair. `BASELINE BLIND`
+  baseline; `rows()` in `qa-grok-build-drive.py` is what to repair. `BASELINE BLIND`
   means it also missed the row appended after the baseline, which breaks every
   healthy run rather than just a rerun.
 - **verified.** 2026-09-01, signals: pass+fail. The fail half was provoked on a
@@ -2356,7 +2356,7 @@ grep -nE '^[[:space:]]*[^#[:space:]].*dash0-agent-plugin\.local\.md' qa/tools/qa
 ```sh
 python3 - <<'PY'
 import importlib.util, json, tempfile, os
-spec = importlib.util.spec_from_file_location('drive', 'qa/tools/qa-cursor-drive.py')
+spec = importlib.util.spec_from_file_location('drive', 'qa/tools/qa-grok-build-drive.py')
 drive = importlib.util.module_from_spec(spec); spec.loader.exec_module(drive)
 with tempfile.TemporaryDirectory() as tmp:
     index = os.path.join(tmp, 'index.jsonl')
@@ -2374,36 +2374,36 @@ PY
 ### cursor-recorder-covers-every-plugin-event
 
 - **proves.** The recorder is registered for every event the plugin acts on. The
-  list is generated from `cursor/hooks.json` at run time, so this asserts the
+  list is generated from `grok-build/hooks.json` at run time, so this asserts the
   generation rather than a copy: if the plugin grows an event, the recording must
   grow with it or it would silently stop covering the pipeline's input while still
   looking full.
 
-  It costs nothing — no Cursor process, no token, no model call. It runs the
+  It costs nothing — no Grok Build process, no token, no model call. It runs the
   driver's own generator against the shipped hooks file.
 - **after.** none
 - **blocking.** true
 - **pass.** `covers every plugin event`, then the event list.
-- **fail.** `MISSING: <event>` means an event in `cursor/hooks.json` is absent from
-  the generated registration; the generator in `qa-session-cursor.sh` is what to
+- **fail.** `MISSING: <event>` means an event in `grok-build/hooks.json` is absent from
+  the generated registration; the generator in `qa-session-grok-build.sh` is what to
   repair.
 
   Note what this check deliberately does **not** flag. `preToolUse` is registered,
-  and on Cursor that is correct: the plugin registers it too, and the recorder
+  and on Grok Build that is correct: the plugin registers it too, and the recorder
   writes nothing to stdout and exits 0. The Copilot equivalent forbids it, because
   there it is the one fail-closed event. Do not carry that rule across.
 - **verified.** 2026-09-01, signals: pass+fail. The fail half was provoked by
-  removing `afterAgentResponse` from a copy of `cursor/hooks.json`.
+  removing `afterAgentResponse` from a copy of `grok-build/hooks.json`.
 
 ```sh
 python3 - <<'PY'
 import json, re, subprocess
-generator = re.search(r"cursor/hooks\.json\".*?<<'PY'\n(.*?)\nPY\n",
-                      open('qa/tools/qa-session-cursor.sh').read(), re.S).group(1)
-out = subprocess.run(['python3', '-c', generator, 'cursor/hooks.json', '/tmp/qa-recorder-probe'],
+generator = re.search(r"grok-build/hooks\.json\".*?<<'PY'\n(.*?)\nPY\n",
+                      open('qa/tools/qa-session-grok-build.sh').read(), re.S).group(1)
+out = subprocess.run(['python3', '-c', generator, 'grok-build/hooks.json', '/tmp/qa-recorder-probe'],
                      capture_output=True, text=True, check=True).stdout
 registered = json.loads(out)['hooks']
-missing = [e for e in json.load(open('cursor/hooks.json'))['hooks'] if e not in registered]
+missing = [e for e in json.load(open('grok-build/hooks.json'))['hooks'] if e not in registered]
 print('MISSING: ' + ', '.join(missing) if missing else 'covers every plugin event')
 print(', '.join(registered))
 PY
@@ -2411,12 +2411,12 @@ PY
 
 ### cursor-probe-session-agrees-with-what-it-was-fed
 
-- **proves.** The whole method on a Cursor session small enough to reason about:
+- **proves.** The whole method on a Grok Build session small enough to reason about:
   the recorder saw every hook, the machine's registration exported to the QA
   target, Dash0 stored it, and the span counts, tool names and token counts agree
   with the hooks. This runtime needs no equivalent of
   `qa-reads-the-environment-the-plugin-writes-to`, because the driver's
-  `CURSOR_PLUGIN_OPTION_*` overrides make the write side and the read side the same
+  `GROK_BUILD_PLUGIN_OPTION_*` overrides make the write side and the read side the same
   place by construction — which means a mismatch cannot be the explanation when
   this fails, and something real is.
 - **after.** cursor-registration-is-the-shipped-wrapper,
@@ -2454,7 +2454,7 @@ PY
   `"spans_logged": 2`.
 
 ```sh
-QA_CURSOR_BINARY=working-tree qa/tools/qa-session-cursor.sh \
+QA_GROK_BUILD_BINARY=working-tree qa/tools/qa-session-grok-build.sh \
   'Run the shell command: echo qa-probe. Then reply with exactly the word done.' \
   setup-probe-cursor
 sleep 25
@@ -2469,18 +2469,18 @@ qa/tools/qa-attrs.py qa/runs/setup-probe-cursor
   same number and a double-count is invisible. Both other multi-turn runtimes
   shipped a defect exactly there.
 
-  Cursor's mechanism makes that failure mode unreachable — usage arrives per turn
+  Grok Build's mechanism makes that failure mode unreachable — usage arrives per turn
   in the `afterAgentResponse` payload, already scoped by the host, so there is no
   cursor to keep and no file to re-read. What this check proves is that the plugin
   does not *un*-scope it, by summing or by failing to clear the trace context
   between turns.
 
   It is also the cheapest multi-turn run of any runtime. The TUI stays open, so
-  `QA_CURSOR_RESUME` is a second prompt typed into the running session: no resume
+  `QA_GROK_BUILD_RESUME` is a second prompt typed into the running session: no resume
   flag, no relaunch, and none of the questions that a Copilot resume brought with
   it.
 - **after.** cursor-probe-session-agrees-with-what-it-was-fed
-- **blocking.** false. Without it, a cursor run says nothing about per-turn
+- **blocking.** false. Without it, a grok-build run says nothing about per-turn
   scoping, and a spec that needs it ships single-channel.
 - **pass.** Exit `0`, 2 `chat` and 2 `execute_tool` spans in Dash0 in **two**
   traces, and each turn's input tokens close to the other's rather than double.
@@ -2498,14 +2498,14 @@ qa/tools/qa-attrs.py qa/runs/setup-probe-cursor
   purpose, which this check exists to notice rather than to cause.
 
 ```sh
-QA_CURSOR_BINARY=working-tree \
-QA_CURSOR_RESUME='Now run the shell command: echo qa-second. Then reply with exactly the word done.' \
-  qa/tools/qa-session-cursor.sh \
+QA_GROK_BUILD_BINARY=working-tree \
+QA_GROK_BUILD_RESUME='Now run the shell command: echo qa-second. Then reply with exactly the word done.' \
+  qa/tools/qa-session-grok-build.sh \
   'Run the shell command: echo qa-first. Then reply with exactly the word done.' \
   setup-probe-cursor-turns
 sleep 25
 qa/tools/qa-compare.py qa/runs/setup-probe-cursor-turns
-qa/tools/qa-transcript-cursor.py qa/runs/setup-probe-cursor-turns
+qa/tools/qa-transcript-grok-build.py qa/runs/setup-probe-cursor-turns
 ```
 
 ### opencode-toolchain-present
@@ -2998,7 +2998,7 @@ qa/tools/qa-amp-compare.py qa/runs/setup-probe-amp
 
 - **proves.** A second turn on the same thread produces its own root and its own
   tool span, rather than re-reporting the first turn's. This defect class was
-  real on both `copilot` and `cursor`, so it is the highest-value second probe
+  real on both `copilot` and `grok-build`, so it is the highest-value second probe
   rather than a speculative one.
 - **after.** amp-probe-session-agrees-with-what-it-was-fed
 - **blocking.** false. Without it an `amp` run says nothing about per-turn

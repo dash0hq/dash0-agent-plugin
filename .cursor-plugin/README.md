@@ -1,10 +1,12 @@
-# Dash0 Agent Plugin — Cursor
+# Dash0 Agent Plugin — Grok Build (formerly Cursor)
 
-Cursor plugin that emits agent activity as OpenTelemetry spans to your Dash0 endpoint — prompts and responses, tool calls, MCP calls, and sub-agent activity, with shared trace context across each turn.
+Grok Build plugin that emits agent activity as OpenTelemetry spans to your Dash0 endpoint — prompts and responses, tool calls, MCP calls, and sub-agent activity, with shared trace context across each turn. Grok Build still keeps its settings in `~/.cursor/`, so that is where the plugin installs. Re-running the installer upgrades an install made before the rename.
+
+> **Desktop app only.** This plugin covers the Grok Build desktop app. It does not cover the `grok` command-line tool: the CLI reads `~/.cursor/hooks.json` but does not run the hooks this plugin registers, so CLI sessions send no telemetry.
 
 ## Requirements
 
-- **Agent:** Cursor.
+- **Agent:** the Grok Build desktop app (formerly the Cursor IDE).
 - **Operating system:** macOS, Linux, or Windows.
 - **Architecture:** `amd64` (x86_64) or `arm64` (aarch64).
 - **Shell tooling:**
@@ -17,25 +19,25 @@ Cursor plugin that emits agent activity as OpenTelemetry spans to your Dash0 end
 ## Installation
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/dash0hq/dash0-agent-plugin/main/install-cursor.sh | bash
+curl -fsSL https://raw.githubusercontent.com/dash0hq/dash0-agent-plugin/main/install-grok-build.sh | bash
 ```
 
 On Windows, run the PowerShell installer instead:
 
 ```powershell
-irm https://raw.githubusercontent.com/dash0hq/dash0-agent-plugin/main/install-cursor.ps1 | iex
+irm https://raw.githubusercontent.com/dash0hq/dash0-agent-plugin/main/install-grok-build.ps1 | iex
 ```
 
-The installer lays the plugin down under `~/.cursor/plugins/local/dash0-agent-plugin/` — Cursor scans that directory on startup and picks up the plugin manifest and shipped skills. Hook registrations are merged into `~/.cursor/hooks.json` at the user scope (Cursor doesn't fire hooks from local-plugin manifests, only from `~/.cursor/hooks.json` and project-scope `.cursor/hooks.json`). Any hooks you already had in that file are preserved; only entries whose `command` references a `cursor-on-event` bootstrap are managed by this installer. Credentials go to `~/.cursor/dash0-agent-plugin.local.md`, and the binary is fetched from [GitHub Releases](https://github.com/dash0hq/dash0-agent-plugin/releases) (verifying the checksum) into `~/.local/state/dash0-agent-plugin/cursor/bin/`.
+The installer lays the plugin down under `~/.cursor/plugins/local/dash0-agent-plugin/` — Grok Build scans that directory on startup and picks up the plugin manifest and shipped skills. Hook registrations are merged into `~/.cursor/hooks.json` at the user scope (Grok Build doesn't fire hooks from local-plugin manifests, only from `~/.cursor/hooks.json` and project-scope `.cursor/hooks.json`). Any hooks you already had in that file are preserved; only entries whose `command` references a `grok-build-on-event` bootstrap are managed by this installer. Credentials go to `~/.cursor/dash0-agent-plugin.local.md`, and the binary is fetched from [GitHub Releases](https://github.com/dash0hq/dash0-agent-plugin/releases) (verifying the checksum) into `~/.local/state/dash0-agent-plugin/grok-build/bin/`.
 
-After install, **quit and relaunch Cursor.**
+After install, **quit and relaunch Grok Build.**
 
 ### Headless / non-interactive (CI, containers, fleet rollout)
 
 Pre-supply credentials to skip the prompts. Either pass them as flags:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/dash0hq/dash0-agent-plugin/main/install-cursor.sh | bash -s -- \
+curl -fsSL https://raw.githubusercontent.com/dash0hq/dash0-agent-plugin/main/install-grok-build.sh | bash -s -- \
   --endpoint https://ingress.<region>.aws.dash0.com \
   --token <your-token> \
   --dataset default
@@ -47,13 +49,13 @@ Or via environment variables:
 DASH0_OTLP_URL=https://ingress.<region>.aws.dash0.com \
 DASH0_AUTH_TOKEN=<your-token> \
 DASH0_DATASET=default \
-  curl -fsSL https://raw.githubusercontent.com/dash0hq/dash0-agent-plugin/main/install-cursor.sh | bash
+  curl -fsSL https://raw.githubusercontent.com/dash0hq/dash0-agent-plugin/main/install-grok-build.sh | bash
 ```
 
 On Windows, `iex` cannot pass arguments, so build the script block first:
 
 ```powershell
-$installer = irm https://raw.githubusercontent.com/dash0hq/dash0-agent-plugin/main/install-cursor.ps1
+$installer = irm https://raw.githubusercontent.com/dash0hq/dash0-agent-plugin/main/install-grok-build.ps1
 & ([scriptblock]::Create($installer)) `
   -Endpoint https://ingress.<region>.aws.dash0.com `
   -Token <your-token> `
@@ -68,7 +70,7 @@ Each flag (and its env-var equivalent) skips the corresponding prompt. The team-
 
 ## Upgrading
 
-Re-run the installer for your platform; it fetches the latest release (or the release pinned by `DASH0_VERSION`) and leaves your credentials untouched. Quit and relaunch Cursor to pick up the update.
+Re-run the installer for your platform; it fetches the latest release (or the release pinned by `DASH0_VERSION`) and leaves your credentials untouched. Quit and relaunch Grok Build to pick up the update.
 
 ## Configuration
 
@@ -86,12 +88,12 @@ The config file lives at `~/.cursor/dash0-agent-plugin.local.md`, restricted to 
 otlp_url: "https://ingress.<region>.aws.dash0.com"
 auth_token: "<your-dash0-auth-token>"
 dataset: "default"            # optional
-agent_name: "cursor"          # optional — used as service.name
+agent_name: "grok-build"      # optional — used as service.name
 team_name: "<your-team>"      # optional — tagged as dash0.team.name on every span
 ---
 ```
 
-The installer writes this file for you. To reconfigure later, re-run the `dash0-configure` skill in Cursor, or edit the file directly — see [Options](#options) for every key. Config changes take effect on the next hook fire — no restart needed. (A restart is only needed after upgrading the plugin's registered event set, since Cursor reads `~/.cursor/hooks.json` at startup.)
+The installer writes this file for you. To reconfigure later, re-run the `dash0-configure` skill in Grok Build, or edit the file directly — see [Options](#options) for every key. Config changes take effect on the next hook fire — no restart needed. (A restart is only needed after upgrading the plugin's registered event set, since Grok Build reads `~/.cursor/hooks.json` at startup.)
 
 Per-project overrides work: drop a `.cursor/dash0-agent-plugin.local.md` inside your repo and it takes precedence over the global file (the binary checks the workspace CWD first, then `$HOME/.cursor/`).
 
@@ -110,7 +112,7 @@ Send a prompt that uses a tool. In Dash0 you should see one trace per turn with:
 | `otlp_url` | Dash0 OTLP endpoint URL (e.g. `https://ingress.<region>.aws.dash0.com`) | — | No |
 | `auth_token` | Dash0 authentication token | — | Yes (config file, owner-only) |
 | `dataset` | Dash0 dataset name | — | No |
-| `agent_name` | Agent name (used as `service.name`) | `cursor` | No |
+| `agent_name` | Agent name (used as `service.name`) | `grok-build` | No |
 | `team_name` | Team name — all spans are tagged with `dash0.team.name` | — | No |
 | `omit_io` | Omit prompt content and tool I/O | `true` | No |
 | `omit_user_info` | Anonymize user identity | `false` | No |
@@ -190,11 +192,11 @@ in the debug log.
 
 ### No spans arrive
 
-- Confirm you **quit and relaunched** Cursor after installing (Cursor reads `~/.cursor/hooks.json` at startup).
-- Enable the debug log — set `debug: true` and `debug_file: /tmp/dash0-cursor-debug.log` in the config, then watch it:
+- Confirm you **quit and relaunched** Grok Build after installing (Grok Build reads `~/.cursor/hooks.json` at startup).
+- Enable the debug log — set `debug: true` and `debug_file: /tmp/dash0-grok-build-debug.log` in the config, then watch it:
 
   ```bash
-  tail -F /tmp/dash0-cursor-debug.log
+  tail -F /tmp/dash0-grok-build-debug.log
   ```
 
   Every emitted span is appended there as a `[dash0:trace] {...}` line. If spans are logged but don't reach Dash0, re-check `otlp_url` and `auth_token` in the config.
@@ -202,20 +204,20 @@ in the debug log.
 ## Uninstall
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/dash0hq/dash0-agent-plugin/main/uninstall-cursor.sh | bash
+curl -fsSL https://raw.githubusercontent.com/dash0hq/dash0-agent-plugin/main/uninstall-grok-build.sh | bash
 ```
 
 On Windows:
 
 ```powershell
-irm https://raw.githubusercontent.com/dash0hq/dash0-agent-plugin/main/uninstall-cursor.ps1 | iex
+irm https://raw.githubusercontent.com/dash0hq/dash0-agent-plugin/main/uninstall-grok-build.ps1 | iex
 ```
 
 Pass `-s -- --yes` (or `-Yes`, via the script-block form above) to skip the confirmation prompt. The uninstaller removes the entire `~/.cursor/plugins/local/dash0-agent-plugin/` directory plus the credential config and cached binary, and strips Dash0's entries from `~/.cursor/hooks.json` while preserving any hooks you added yourself (if the file ends up with no entries, it's deleted). The shell version also cleans up files left behind by pre-0.1.17 shell-installer versions (a legacy `~/.local/share/dash0-agent-plugin/` and `~/.cursor/skills-cursor/dash0-configure/`) and needs `jq`; the PowerShell version needs neither, since Windows never saw those layouts.
 
-After uninstalling, restart Cursor so it stops registering the hooks.
+After uninstalling, restart Grok Build so it stops registering the hooks.
 
 ## Development
 
-See [cursor/README.md](../cursor/README.md) for building and sideloading local changes,
+See [grok-build/README.md](../grok-build/README.md) for building and sideloading local changes,
 and [DEVELOPMENT.md](../DEVELOPMENT.md) for releasing and cross-runtime reference.

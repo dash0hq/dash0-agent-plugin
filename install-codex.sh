@@ -174,7 +174,7 @@ else
 fi
 
 # 5b. Install the bootstrap script from the tagged ref, replacing whatever is
-#     there. install-cursor.sh has always overwritten its plugin files; this one
+#     there. install-grok-build.sh has always overwritten its plugin files; this one
 #     skipped when the file existed, which made the upgrade this README documents a
 #     no-op. VERSION is baked into the bootstrap, so a stale one kept resolving the
 #     previous binary — the new one downloaded above and nothing ever ran it.

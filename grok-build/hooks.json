@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "hooks": {
+    "sessionStart":       [{"command": "./grok-build/grok-build-on-event.sh"}],
+    "sessionEnd":         [{"command": "./grok-build/grok-build-on-event.sh"}],
+    "beforeSubmitPrompt": [{"command": "./grok-build/grok-build-on-event.sh"}],
+    "afterAgentResponse": [{"command": "./grok-build/grok-build-on-event.sh"}],
+    "preToolUse":         [{"command": "./grok-build/grok-build-on-event.sh"}],
+    "postToolUse":        [{"command": "./grok-build/grok-build-on-event.sh"}],
+    "postToolUseFailure": [{"command": "./grok-build/grok-build-on-event.sh"}],
+    "subagentStart":      [{"command": "./grok-build/grok-build-on-event.sh"}],
+    "subagentStop":       [{"command": "./grok-build/grok-build-on-event.sh"}]
+  }
+}

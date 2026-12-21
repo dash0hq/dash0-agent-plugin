@@ -62,5 +62,5 @@ Amp does **not** classify a nonzero shell exit as a tool failure. A
 `shell_command` that exits 127 arrives as `status: "done"` with the exit code
 buried in the tool-shaped `output` payload, so the span status is correctly
 `UNSET`. The `tool-failure-sets-the-span-status` approach used for claude and
-cursor cannot be ported to amp by failing a shell command — see
+grok-build cannot be ported to amp by failing a shell command — see
 [../specs/amp/session/tool-status-is-copied-from-amp-not-inferred.md](../specs/amp/session/tool-status-is-copied-from-amp-not-inferred.md).

@@ -502,7 +502,7 @@ func TestE2ECopilotSweepsOnSessionStart(t *testing.T) {
 	// What a killed run leaves: a session directory nothing will ever end, and
 	// the sessionStart marker its launch wrote, which nothing deletes. The marker
 	// is what identifies the directory as this runtime's — under
-	// DASH0_PLUGIN_DATA the data root is shared with Cursor and Codex, whose
+	// DASH0_PLUGIN_DATA the data root is shared with Grok Build and Codex, whose
 	// sessions the sweep must not touch.
 	dead := filepath.Join(pluginData, "killed-session")
 	require.NoError(t, os.MkdirAll(dead, 0o755))

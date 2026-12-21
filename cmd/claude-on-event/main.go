@@ -25,7 +25,7 @@ func main() {
 		return
 	}
 
-	// Log and exit 0, as cursor, codex and copilot already do. Claude renders any
+	// Log and exit 0, as grok-build, codex and copilot already do. Claude renders any
 	// other non-zero exit as a hook error on every event, and nothing reachable
 	// here is something a user can act on mid-session: a missing
 	// CLAUDE_PLUGIN_DATA, a malformed payload, an unwritable session directory,

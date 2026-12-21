@@ -106,7 +106,7 @@ install_agent_clis() {
     curl --fail --silent --show-error https://cursor.com/install | bash
     version_at_least "$(cursor-agent --version | awk '{print $1; exit}')" "$cursor_min"
   else
-    echo "Cursor agent CLI satisfies its minimum version."
+    echo "Grok Build agent CLI satisfies its minimum version."
   fi
 }
 

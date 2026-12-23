@@ -37,7 +37,26 @@ For a `--plugin-dir` load, Claude computes
 `CLAUDE_PLUGIN_DATA=~/.claude/plugins/data/<plugin-name>-inline` itself and
 ignores any preset value, which is why the build target above is that exact path.
 Per-session state lands in `<CLAUDE_PLUGIN_DATA>/<session_id>/` (`started`,
-`trace_context.json`, `events.jsonl`).
+`trace_context.json`, `events.jsonl`, `reported_usage.json`).
+
+## How token usage reaches a span
+
+Each flush (`Stop`, `StopFailure`, `SubagentStop`, `SessionEnd`) reports the
+transcript usage that no earlier span carries (`transcript.ReadUnreportedUsage`).
+`reported_usage.json` records, per API call (message id), the usage already
+reported, so a call streamed as several entries is billed once at its last
+entry's counts, and replayed history adds nothing. Turn boundaries play no part:
+calls before an auto-compaction, before a message typed mid-turn, or in a turn
+interrupted with Esc (which gets no `Stop`) land on the next flush.
+
+`SessionStart` seeds the ledger with every call already in the transcript, so a
+resumed session does not report its history again. A session that started under a
+plugin version without the ledger keeps the old rule (the current turn's calls) for
+one flush, then switches.
+
+A `Stop` that finds no open turn is a continuation Claude Code ran without a
+prompt, for example after a blocking `Stop` hook (`/goal`). When it has unreported
+usage it gets a `chat` span in a trace of its own, starting at the previous `Stop`.
 
 > Do **not** wire the hooks up through a project-level `.claude/settings.json` in
 > this repo. If you also have the plugin installed — which most of us do, since we
@@ -49,8 +68,8 @@ Per-session state lands in `<CLAUDE_PLUGIN_DATA>/<session_id>/` (`started`,
 
 ### Claude Code's own model calls are not captured
 
-Token usage is read from the session transcript (`transcript.ReadTurnUsage`, called
-from `internal/pipeline/pipeline.go`), which only walks `type == "assistant"` entries.
+Token usage is read from the session transcript (`transcript.ReadUnreportedUsage`,
+called from `internal/pipeline/pipeline.go`), which only walks `type == "assistant"` entries.
 Claude Code also makes its own auxiliary model calls — session-title generation is the
 one we have confirmed — and those are never written to the transcript as assistant
 entries. They have no hook event either, so the pipeline cannot see them at all.
@@ -73,7 +92,7 @@ process metadata; `~/.claude/stats-cache.json` is a global rollup with no sessio
 dimension), so closing the gap needs a second telemetry source rather than a fix to the
 transcript reader.
 
-### Per-turn usage is unreliable when two processes write one transcript
+### Usage can land on the wrong span when two processes write one transcript
 
 A session can be open in two Claude Code processes at the same time, for example in
 the VS Code extension and in the desktop app. Both processes append to the same
@@ -81,10 +100,10 @@ transcript file, so their turns interleave. The transcript readers in
 `internal/transcript` see one sequence of entries and do not know which process wrote
 each entry.
 
-A turn starts at a typed prompt, or at an `isMeta` prompt with a `promptId` not seen
-before in the transcript (for example a `/loop` wake-up). When the second process
-starts a turn while the first process's turn still runs, the first process's `Stop`
-reports only the calls after that start. Its earlier calls are not reported on any
-`chat` span. Calls from the other process can also be counted on the wrong span.
+Usage is reported per call against what earlier spans carry, so no call is lost or
+counted twice. But a `Stop` reports every unreported call in the file, including the
+other process's, so calls can land on the wrong process's `chat` span. Turn-scoped
+readers (model, slash-command skill, turn completeness) still find a turn's start at
+a typed prompt, and the other process's prompts confuse them.
 
 Matching each `Stop` to its own prompt (issue #208) would remove this limitation.

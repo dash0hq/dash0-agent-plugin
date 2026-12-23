@@ -10,6 +10,7 @@ package pipeline
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -148,6 +149,8 @@ func Process(event map[string]any, cfg otlp.Config, dataDir string, now time.Tim
 			}
 			_ = os.WriteFile(startedFile, nil, 0o644)
 		}
+		transcriptPath, _ := event["transcript_path"].(string)
+		seedUsageLedger(sessionDir, transcriptPath)
 	}
 
 	if hookEvent == "UserPromptSubmit" && agentID == "" {
@@ -261,11 +264,16 @@ func Process(event map[string]any, cfg otlp.Config, dataDir string, now time.Tim
 			advanceAgentTraceContext(sessionDir, agentID, now)
 		}
 	case "SessionEnd":
+		// With a turn still open, the fallback span closes it as failed. Without
+		// one, sendLLMTrace still flushes usage no span carries yet (a /goal
+		// continuation whose Stop never came, say) and is a no-op otherwise.
+		failed := false
 		if ctx, err := otlp.LoadTraceContext(sessionDir); err == nil && ctx != nil && ctx.TraceID != "" {
 			event["error"] = "session ended before completion"
-			if err := sendLLMTrace(event, cfg, now, sessionDir, true); err != nil {
-				fmt.Fprintf(os.Stderr, "on-event: trace export (session end fallback): %v\n", err)
-			}
+			failed = true
+		}
+		if err := sendLLMTrace(event, cfg, now, sessionDir, failed); err != nil && (failed || !errors.Is(err, errNoTraceContext)) {
+			fmt.Fprintf(os.Stderr, "on-event: trace export (session end fallback): %v\n", err)
 		}
 	}
 
@@ -541,15 +549,75 @@ func sendLLMTrace(event map[string]any, cfg otlp.Config, ts time.Time, dataDir s
 		var err error
 		ctx, err = otlp.LoadTraceContext(dataDir)
 		if err != nil || ctx == nil || ctx.TraceID == "" {
-			return fmt.Errorf("no trace context available for LLM span")
+			ctx = nil
 		}
+	}
+
+	transcriptPath, _ := event["transcript_path"].(string)
+	if agentID != "" {
+		if atp, ok := event["agent_transcript_path"].(string); ok && atp != "" {
+			transcriptPath = atp
+		}
+	}
+
+	// Token usage is sourced two ways across agents. Some (Codex, Cursor)
+	// inject gen_ai.usage.* upstream in their normalizer, before Process runs;
+	// others (Claude Code) leave usage on the transcript for us to read here.
+	// Only take the transcript path when usage isn't already present — this
+	// also keeps Codex/Cursor out of the Claude-format read and its wait below.
+	// Read at most once: a context-less Stop reads it early to decide whether
+	// there is anything to send.
+	var usage *transcript.Usage
+	usageRead := false
+	readUsage := func() *transcript.Usage {
+		if usageRead {
+			return usage
+		}
+		usageRead = true
+		if transcriptPath == "" {
+			return nil
+		}
+		if _, usagePresent := event["gen_ai.usage.input_tokens"]; usagePresent {
+			return nil
+		}
+		// The transcript (Claude Code format) is flushed asynchronously, so a
+		// completed turn (failed==false) may still end at a mid-turn tool_use
+		// entry when this hook fires — dropping the final, often cache-heavy,
+		// API call's usage. Wait briefly for the terminal entry to land.
+		if !failed {
+			waitForTurnComplete(transcriptPath)
+		}
+		var err error
+		if usage, err = readUnreportedUsage(dataDir, transcriptPath); err != nil {
+			fmt.Fprintf(os.Stderr, "on-event: reading transcript: %v\n", err)
+		}
+		return usage
+	}
+
+	// A main-session Stop with no turn open is a continuation Claude Code ran
+	// without a prompt: a blocking Stop hook (/goal) or a task notification. The
+	// previous Stop closed the turn and nothing reopened it, and dropping this
+	// one dropped every call the continuation made. It gets a trace of its own
+	// when it has usage to report.
+	continuation := false
+	if ctx == nil {
+		if agentID != "" || readUsage() == nil {
+			return errNoTraceContext
+		}
+		var err error
+		if ctx, err = continuationTraceContext(event); err != nil {
+			return err
+		}
+		continuation = true
 	}
 
 	traceID := ctx.TraceID
 	spanID := ctx.SpanID
 
 	startTime := ts
-	if ctx.StartTime != "" {
+	if continuation {
+		startTime = continuationStart(event, dataDir, ts)
+	} else if ctx.StartTime != "" {
 		// Agent snapshot carries the SubagentStart hook timestamp: use it so the
 		// span is anchored to when the agent was launched, not when it stopped.
 		if parsed, parseErr := time.Parse(time.RFC3339Nano, ctx.StartTime); parseErr == nil {
@@ -594,37 +662,13 @@ func sendLLMTrace(event map[string]any, cfg otlp.Config, ts time.Time, dataDir s
 		spanID = newSpanID
 	}
 
-	transcriptPath, _ := event["transcript_path"].(string)
-	if agentID != "" {
-		if atp, ok := event["agent_transcript_path"].(string); ok && atp != "" {
-			transcriptPath = atp
-		}
-	}
 	if transcriptPath != "" {
-		// Token usage is sourced two ways across agents. Some (Codex, Cursor)
-		// inject gen_ai.usage.* upstream in their normalizer, before Process runs;
-		// others (Claude Code) leave usage on the transcript for us to read here.
-		// Only take the transcript path when usage isn't already present — this
-		// also keeps Codex/Cursor out of the Claude-format read and its wait below.
-		if _, usagePresent := event["gen_ai.usage.input_tokens"]; !usagePresent {
-			// The transcript (Claude Code format) is flushed asynchronously, so a
-			// completed turn (failed==false) may still end at a mid-turn tool_use
-			// entry when this hook fires — dropping the final, often cache-heavy,
-			// API call's usage. Wait briefly for the terminal entry to land.
-			if !failed {
-				waitForTurnComplete(transcriptPath)
-			}
-			usage, err := transcript.ReadTurnUsage(transcriptPath)
-			if err != nil {
-				fmt.Fprintf(os.Stderr, "on-event: reading transcript: %v\n", err)
-			}
-			if usage != nil {
-				injectTurnUsage(event, usage)
-				// Alongside the usage it qualifies: billing mode exists to say what
-				// a cost figure means, so on a turn that reported no tokens it would
-				// annotate nothing.
-				injectClaudeBilling(event, cfg)
-			}
+		if usage := readUsage(); usage != nil {
+			injectTurnUsage(event, usage)
+			// Alongside the usage it qualifies: billing mode exists to say what
+			// a cost figure means, so on a turn that reported no tokens it would
+			// annotate nothing.
+			injectClaudeBilling(event, cfg)
 		}
 
 		if title := transcript.ReadSessionTitle(transcriptPath); title != "" {
@@ -635,7 +679,9 @@ func sendLLMTrace(event map[string]any, cfg otlp.Config, ts time.Time, dataDir s
 		// execute_tool span. The invocation is recorded on the turn's chat span
 		// instead, under the same key the Skill tool uses, so one query counts
 		// both routes and skill_source separates them.
-		if agentID == "" {
+		// A continuation has no slash command of its own; the transcript's current
+		// turn is still the one the previous Stop reported.
+		if agentID == "" && !continuation {
 			if _, has := event["skill_name"]; !has {
 				if skill := transcript.ReadTurnSkillCommand(transcriptPath); skill != "" {
 					event["skill_name"] = skill
@@ -657,6 +703,44 @@ func sendLLMTrace(event map[string]any, cfg otlp.Config, ts time.Time, dataDir s
 
 	span := otlp.NewLLMSpan(traceID, spanID, parentSpanID, startTime, ts, event, failed, cfg)
 	return otlp.SendTrace(span, event, cfg)
+}
+
+// errNoTraceContext reports a chat span that has neither an open turn nor, for
+// a main-session flush, any unreported usage to carry.
+var errNoTraceContext = errors.New("no trace context available for LLM span")
+
+// continuationTraceContext opens a trace for a Stop that arrived with no turn
+// open. It is not saved: the continuation ends with this Stop.
+func continuationTraceContext(event map[string]any) (*otlp.TraceContext, error) {
+	traceID, err := otlp.GenerateTraceID()
+	if err != nil {
+		return nil, err
+	}
+	spanID, err := otlp.GenerateSpanID()
+	if err != nil {
+		return nil, err
+	}
+	sessionID, _ := event["session_id"].(string)
+	return &otlp.TraceContext{TraceID: traceID, SpanID: spanID, SessionID: sessionID}, nil
+}
+
+// continuationStart returns when a continuation began: at the previous Stop,
+// which is when Claude Code carried on instead of stopping. The current event
+// is already in the log, so it is skipped by its timestamp. Without an earlier
+// Stop the span starts and ends at ts.
+func continuationStart(event map[string]any, dataDir string, ts time.Time) time.Time {
+	current, _ := event["timestamp"].(string)
+	previous, _ := filelog.FindEvent(dataDir, func(e map[string]any) bool {
+		name, _ := e["hook_event_name"].(string)
+		at, _ := e["timestamp"].(string)
+		return (name == "Stop" || name == "StopFailure") && at != current
+	})
+	if raw, ok := previous["timestamp"].(string); ok {
+		if parsed, err := time.Parse(time.RFC3339Nano, raw); err == nil && !parsed.After(ts) {
+			return parsed
+		}
+	}
+	return ts
 }
 
 // injectTurnUsage writes the turn's token counts onto the event as gen_ai.usage.*

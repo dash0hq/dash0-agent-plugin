@@ -153,6 +153,10 @@ type contentType struct {
 // for the most recent turn (all assistant messages since the last turn start,
 // see turnBoundary). Returns nil when no usage data is found.
 //
+// Spans take their usage from ReadCallUsage. This survives for the one
+// flush of a session that started before the usage ledger existed, where it is
+// the rule the session's earlier spans were reported under.
+//
 // Streaming duplicates (same requestId across multiple transcript entries) are
 // deduplicated so usage is counted only once per API call. When a call was
 // retried on a fallback model, all billed iterations are summed (see
@@ -251,6 +255,163 @@ func ReadTurnUsage(transcriptPath string) (*Usage, error) {
 		usage.add(eff)
 	}
 	return &usage, nil
+}
+
+// Reported records, per API call, the usage already reported on a span. The key
+// is the call key ReadCallUsage derives (message id, else request id).
+// It is per session, not per turn: a session's transcripts can be read several
+// times and the ledger is what keeps each billed token on exactly one span.
+type Reported map[string]Usage
+
+// CallUsage is one transcript's usage per API call, in first-seen order.
+type CallUsage struct {
+	keys  []string
+	calls map[string]Usage
+}
+
+// ReadCallUsage reads the usage of every API call in the transcript. Spans take
+// it through Unreported, which bills each call once against the session's
+// ledger.
+//
+// This replaces "every call since the last turn start" (ReadTurnUsage) as the
+// source of a span's usage, because no transcript entry marks a turn start
+// reliably enough to bill against. An auto-compaction summary, a message typed
+// while Claude is working and a <local-command-stdout> relay all look like a
+// typed prompt, and a turn interrupted with Esc gets no Stop at all. Each of
+// those left the calls before it on no span, and pre-compaction calls are the
+// most expensive ones, with the largest context. Reading the whole file against
+// what was already reported has no boundary to get wrong. A late, interrupted
+// or pre-compaction call lands on the next flush.
+//
+// Streaming writes one entry per content block, all sharing the call's id and
+// each repeating its usage, so the last entry of a call wins.
+//
+// A fork sub-agent's transcript opens with a copy of the parent's context: at
+// least the parent call that launched the fork, under the parent's message id
+// and with its usage (anthropics/claude-code#97978). Those entries end at the
+// fork's directive message, and every call before it is dropped. Keyed by
+// message id they would not be billed twice, but a fork that stops before its
+// parent would carry the parent's calls on its own span.
+func ReadCallUsage(transcriptPath string) (*CallUsage, error) {
+	c := &CallUsage{calls: make(map[string]Usage)}
+	entryCount := 0
+
+	err := forEachEntry(transcriptPath, func(entry transcriptEntry) bool {
+		if isForkDirective(entry) {
+			c.keys, c.calls = nil, make(map[string]Usage)
+			return true
+		}
+		if entry.Type != "assistant" || entry.Message == nil || entry.Message.Usage == nil {
+			return true
+		}
+		entryCount++
+		key := entry.Message.ID
+		if key == "" {
+			key = entry.RequestID
+		}
+		if key == "" {
+			// Scoped to the file: the ledger is shared by the session's main and
+			// sub-agent transcripts, whose entry counts overlap.
+			key = fmt.Sprintf("%s#entry-%d", filepath.Base(transcriptPath), entryCount)
+		}
+		if _, seen := c.calls[key]; !seen {
+			c.keys = append(c.keys, key)
+		}
+		var u Usage
+		u.add(entry.Message.Usage.effective())
+		c.calls[key] = u
+		return true
+	})
+	if err != nil {
+		return nil, err
+	}
+	return c, nil
+}
+
+// Unreported returns the usage reported does not account for yet, and records
+// it in reported. Returns nil when there is none.
+//
+// A call can grow across reads (the flush that read it landed between its
+// streamed blocks), so a call already in reported contributes only the growth,
+// per count, and a count that went down contributes nothing. Replayed history
+// (Claude Code re-appending earlier entries after a continuation) carries the
+// original usage and so contributes nothing either.
+func (c *CallUsage) Unreported(reported Reported) *Usage {
+	var total Usage
+	var found bool
+	for _, key := range c.keys {
+		current := c.calls[key]
+		previous := reported[key]
+		delta := current.minus(previous)
+		if delta == (Usage{}) {
+			continue
+		}
+		found = true
+		total.plus(delta)
+		reported[key] = current.max(previous)
+	}
+	if !found {
+		return nil
+	}
+	return &total
+}
+
+// forkDirectivePrefix opens the user message that hands a fork sub-agent its
+// task, after the context it inherited from its parent.
+const forkDirectivePrefix = "<fork-boilerplate>"
+
+func isForkDirective(entry transcriptEntry) bool {
+	if entry.Type != "user" || entry.Message == nil {
+		return false
+	}
+	var blocks []contentType
+	if json.Unmarshal(entry.Message.Content, &blocks) != nil {
+		return false
+	}
+	for _, b := range blocks {
+		if b.Type == "text" && strings.HasPrefix(b.Text, forkDirectivePrefix) {
+			return true
+		}
+	}
+	return false
+}
+
+// minus returns u - o per count, with a count that went down floored at 0.
+func (u Usage) minus(o Usage) Usage {
+	sub := func(a, b int64) int64 { return max(a-b, 0) }
+	return Usage{
+		InputTokens:                sub(u.InputTokens, o.InputTokens),
+		OutputTokens:               sub(u.OutputTokens, o.OutputTokens),
+		CacheCreationInputTokens:   sub(u.CacheCreationInputTokens, o.CacheCreationInputTokens),
+		CacheReadInputTokens:       sub(u.CacheReadInputTokens, o.CacheReadInputTokens),
+		CacheCreation5mInputTokens: sub(u.CacheCreation5mInputTokens, o.CacheCreation5mInputTokens),
+		CacheCreation1hInputTokens: sub(u.CacheCreation1hInputTokens, o.CacheCreation1hInputTokens),
+		ReasoningOutputTokens:      sub(u.ReasoningOutputTokens, o.ReasoningOutputTokens),
+	}
+}
+
+// max returns the per-count maximum of u and o.
+func (u Usage) max(o Usage) Usage {
+	return Usage{
+		InputTokens:                max(u.InputTokens, o.InputTokens),
+		OutputTokens:               max(u.OutputTokens, o.OutputTokens),
+		CacheCreationInputTokens:   max(u.CacheCreationInputTokens, o.CacheCreationInputTokens),
+		CacheReadInputTokens:       max(u.CacheReadInputTokens, o.CacheReadInputTokens),
+		CacheCreation5mInputTokens: max(u.CacheCreation5mInputTokens, o.CacheCreation5mInputTokens),
+		CacheCreation1hInputTokens: max(u.CacheCreation1hInputTokens, o.CacheCreation1hInputTokens),
+		ReasoningOutputTokens:      max(u.ReasoningOutputTokens, o.ReasoningOutputTokens),
+	}
+}
+
+// plus adds o to u per count.
+func (u *Usage) plus(o Usage) {
+	u.InputTokens += o.InputTokens
+	u.OutputTokens += o.OutputTokens
+	u.CacheCreationInputTokens += o.CacheCreationInputTokens
+	u.CacheReadInputTokens += o.CacheReadInputTokens
+	u.CacheCreation5mInputTokens += o.CacheCreation5mInputTokens
+	u.CacheCreation1hInputTokens += o.CacheCreation1hInputTokens
+	u.ReasoningOutputTokens += o.ReasoningOutputTokens
 }
 
 // hasVisibleText reports whether an assistant message carried anything the

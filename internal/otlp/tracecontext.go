@@ -33,6 +33,10 @@ const (
 
 	lockAcquireBudget = 2 * time.Second
 	lockPollInterval  = 5 * time.Millisecond
+	// staleLockAge is far beyond any critical section these locks guard (a few
+	// file reads and one atomic write), so a lock this old was left by a hook
+	// that was killed while holding it.
+	staleLockAge = 10 * time.Second
 )
 
 // SaveTraceContext persists trace context to the data directory.
@@ -50,7 +54,7 @@ func SaveTraceContext(ctx TraceContext, dataDir string) error {
 // what it read before the earlier one landed — leaving the turn without the
 // TraceID it needs to emit.
 func UpdateTraceContext(dataDir string, mutate func(ctx *TraceContext)) error {
-	release := acquireLock(filepath.Join(dataDir, traceContextLockFile))
+	release, _ := AcquireLock(filepath.Join(dataDir, traceContextLockFile))
 	defer release()
 
 	ctx, _ := LoadTraceContext(dataDir)
@@ -61,15 +65,18 @@ func UpdateTraceContext(dataDir string, mutate func(ctx *TraceContext)) error {
 	return SaveTraceContext(*ctx, dataDir)
 }
 
-// acquireLock takes an exclusive cross-process lock on path and returns its
-// release. O_CREATE|O_EXCL is atomic on both POSIX and Windows and needs no
-// dependency.
+// AcquireLock takes an exclusive cross-process lock on path and returns its
+// release, and whether the lock was taken. O_CREATE|O_EXCL is atomic on both
+// POSIX and Windows and needs no dependency.
 //
 // Telemetry must never block the agent, so this is best-effort: when the lock
-// cannot be taken — budget spent, or an unwritable directory — the caller
-// proceeds unlocked rather than hanging. SessionEnd removes the session
-// directory, so a lock orphaned by a killed hook cannot outlive the session.
-func acquireLock(path string) (release func()) {
+// cannot be taken — budget spent, or an unwritable directory — it returns
+// ok=false and a no-op release, and the caller decides whether to proceed
+// unlocked. A lock older than staleLockAge is taken over, so a hook killed
+// while holding it does not make every later hook wait out the budget. Two
+// waiters that see the same stale lock can both take it; that needs a killed
+// hook and a collision within one poll interval.
+func AcquireLock(path string) (release func(), ok bool) {
 	nothingToRelease := func() {}
 	deadline := time.Now().Add(lockAcquireBudget)
 
@@ -77,10 +84,14 @@ func acquireLock(path string) (release func()) {
 		f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
 		if err == nil {
 			_ = f.Close()
-			return func() { _ = os.Remove(path) }
+			return func() { _ = os.Remove(path) }, true
 		}
 		if !os.IsExist(err) || time.Now().After(deadline) {
-			return nothingToRelease
+			return nothingToRelease, false
+		}
+		if info, statErr := os.Stat(path); statErr == nil && time.Since(info.ModTime()) > staleLockAge {
+			_ = os.Remove(path)
+			continue
 		}
 		time.Sleep(lockPollInterval)
 	}
@@ -100,10 +111,12 @@ func writeContextFile(path string, ctx TraceContext) error {
 	if err != nil {
 		return err
 	}
-	return writeFileAtomically(path, data)
+	return WriteFileAtomically(path, data)
 }
 
-func writeFileAtomically(path string, data []byte) error {
+// WriteFileAtomically writes data to path through a temporary file renamed over
+// it, so a concurrent reader sees the whole old file or the whole new one.
+func WriteFileAtomically(path string, data []byte) error {
 	// Same directory as the target, so the rename cannot cross a filesystem
 	// boundary. The pid keeps concurrent writers off each other's temp file.
 	tmp := fmt.Sprintf("%s.tmp.%d", path, os.Getpid())
@@ -189,7 +202,7 @@ func MarkAgentTraceContextConsumed(dataDir, agentID string) error {
 	if err != nil {
 		return err
 	}
-	return writeFileAtomically(path, nil)
+	return WriteFileAtomically(path, nil)
 }
 
 // AgentTraceContextConsumed reports whether SubagentStop has consumed the
@@ -244,7 +257,7 @@ func SaveToolModel(dataDir, traceID, actorID, model string) error {
 	if err != nil {
 		return err
 	}
-	return writeFileAtomically(path, data)
+	return WriteFileAtomically(path, data)
 }
 
 // LoadToolModel reads the model cached for one trace actor. A missing cache

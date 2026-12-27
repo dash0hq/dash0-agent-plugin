@@ -1,0 +1,12 @@
+{"hook":"UserPromptSubmit","prompt":"/goal all tests pass"}
+{"type":"user","promptId":"p-goal","message":{"role":"user","content":"/goal all tests pass"}}
+{"type":"assistant","requestId":"req_g1","message":{"id":"msg_g1","role":"assistant","model":"claude-opus-5-5","stop_reason":"end_turn","content":[{"type":"text","text":"First pass done."}],"usage":{"input_tokens":4,"output_tokens":500,"cache_creation_input_tokens":10000,"cache_read_input_tokens":60000,"cache_creation":{"ephemeral_5m_input_tokens":2000,"ephemeral_1h_input_tokens":8000}}}}
+{"hook":"Stop"}
+{"type":"user","promptId":"p-goal","isMeta":true,"message":{"role":"user","content":"Stop hook feedback:\n[Goal not met: 2 tests still fail]"}}
+{"type":"assistant","requestId":"req_g2","message":{"id":"msg_g2","role":"assistant","model":"claude-opus-5-5","stop_reason":"tool_use","content":[{"type":"tool_use","id":"toolu_g2","name":"Bash","input":{"command":"ls"}}],"usage":{"input_tokens":1,"output_tokens":800,"cache_creation_input_tokens":5000,"cache_read_input_tokens":70000,"cache_creation":{"ephemeral_5m_input_tokens":0,"ephemeral_1h_input_tokens":5000}}}}
+{"type":"user","promptId":"p-goal","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_g2","content":"ok"}]}}
+{"type":"assistant","requestId":"req_g3","message":{"id":"msg_g3","role":"assistant","model":"claude-opus-5-5","stop_reason":"end_turn","content":[{"type":"text","text":"All tests pass now."}],"usage":{"input_tokens":1,"output_tokens":400,"cache_creation_input_tokens":3000,"cache_read_input_tokens":75000,"cache_creation":{"ephemeral_5m_input_tokens":0,"ephemeral_1h_input_tokens":3000}}}}
+{"hook":"Stop","stop_hook_active":true}
+{"type":"user","promptId":"p-goal","isMeta":true,"message":{"role":"user","content":"Stop hook feedback:\n[Goal not met: lint fails]"}}
+{"type":"assistant","requestId":"req_g4","message":{"id":"msg_g4","role":"assistant","model":"claude-opus-5-5","stop_reason":"end_turn","content":[{"type":"text","text":"Lint fixed."}],"usage":{"input_tokens":1,"output_tokens":200,"cache_creation_input_tokens":1000,"cache_read_input_tokens":76000,"cache_creation":{"ephemeral_5m_input_tokens":0,"ephemeral_1h_input_tokens":1000}}}}
+{"hook":"Stop","stop_hook_active":true}

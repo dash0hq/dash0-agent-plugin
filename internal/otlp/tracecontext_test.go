@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -169,4 +170,30 @@ func TestAgentTraceContextRejectsUnsafeAgentID(t *testing.T) {
 	entries, err := os.ReadDir(dir)
 	require.NoError(t, err)
 	assert.Empty(t, entries)
+}
+
+// A lock left by a hook that was killed while holding it is taken over, so
+// later hooks do not each wait out the whole budget.
+func TestAcquireLockTakesOverAStaleLock(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "x.lock")
+	require.NoError(t, os.WriteFile(path, nil, 0o644))
+	old := time.Now().Add(-time.Minute)
+	require.NoError(t, os.Chtimes(path, old, old))
+
+	started := time.Now()
+	release, ok := AcquireLock(path)
+	defer release()
+	assert.True(t, ok)
+	assert.Less(t, time.Since(started), lockAcquireBudget)
+}
+
+func TestAcquireLockReportsALockItCouldNotTake(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "x.lock")
+	require.NoError(t, os.WriteFile(path, nil, 0o644))
+
+	release, ok := AcquireLock(path)
+	release()
+	assert.False(t, ok)
+	_, err := os.Stat(path)
+	assert.NoError(t, err, "a lock that was not taken is not released")
 }

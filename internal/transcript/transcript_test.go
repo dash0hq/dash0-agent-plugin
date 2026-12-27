@@ -1248,13 +1248,13 @@ func TestReadUnreportedUsageCountsAStreamedCallOnceWithTheLastEntry(t *testing.T
 	})
 
 	reported := Reported{}
-	usage, err := ReadUnreportedUsage(path, reported)
+	usage, err := readUnreported(path, reported)
 	require.NoError(t, err)
 	require.NotNil(t, usage)
 	assert.Equal(t, Usage{InputTokens: 5, OutputTokens: 80, CacheCreationInputTokens: 300, CacheReadInputTokens: 900,
 		CacheCreation5mInputTokens: 100, CacheCreation1hInputTokens: 200}, *usage)
 
-	again, err := ReadUnreportedUsage(path, reported)
+	again, err := readUnreported(path, reported)
 	require.NoError(t, err)
 	assert.Nil(t, again, "a second read of the same file has nothing new")
 }
@@ -1274,7 +1274,7 @@ func TestReadUnreportedUsageIgnoresTurnBoundaries(t *testing.T) {
 		`{"type":"assistant","message":{"id":"msg_3","role":"assistant","content":[],"usage":{"input_tokens":1,"output_tokens":30}}}`,
 	})
 
-	usage, err := ReadUnreportedUsage(path, Reported{})
+	usage, err := readUnreported(path, Reported{})
 	require.NoError(t, err)
 	require.NotNil(t, usage)
 	assert.Equal(t, int64(3), usage.InputTokens)
@@ -1290,7 +1290,7 @@ func TestReadUnreportedUsageReportsTheGrowthOfAPartlyReadCall(t *testing.T) {
 		`{"type":"assistant","message":{"id":"msg_a","role":"assistant","content":[{"type":"thinking","thinking":"..."}],"usage":{"input_tokens":5,"output_tokens":2,"cache_read_input_tokens":900}}}`,
 	})
 	reported := Reported{}
-	first, err := ReadUnreportedUsage(path, reported)
+	first, err := readUnreported(path, reported)
 	require.NoError(t, err)
 	require.NotNil(t, first)
 	assert.Equal(t, int64(2), first.OutputTokens)
@@ -1299,7 +1299,7 @@ func TestReadUnreportedUsageReportsTheGrowthOfAPartlyReadCall(t *testing.T) {
 		`{"type":"assistant","message":{"id":"msg_a","role":"assistant","content":[{"type":"thinking","thinking":"..."}],"usage":{"input_tokens":5,"output_tokens":2,"cache_read_input_tokens":900}}}`,
 		`{"type":"assistant","message":{"id":"msg_a","role":"assistant","content":[{"type":"text","text":"done"}],"usage":{"input_tokens":5,"output_tokens":75,"cache_read_input_tokens":900}}}`,
 	})
-	second, err := ReadUnreportedUsage(path, reported)
+	second, err := readUnreported(path, reported)
 	require.NoError(t, err)
 	require.NotNil(t, second)
 	assert.Equal(t, Usage{OutputTokens: 73}, *second, "input and cache were already reported; only the output grew")
@@ -1312,7 +1312,7 @@ func TestReadUnreportedUsageSkipsReplayedHistory(t *testing.T) {
 	old := `{"type":"assistant","message":{"id":"msg_old","role":"assistant","content":[],"usage":{"input_tokens":2,"output_tokens":1000,"cache_read_input_tokens":900000}}}`
 	writeTranscript(t, path, []string{`{"type":"user","message":{"role":"user","content":"first"}}`, old})
 	reported := Reported{}
-	_, err := ReadUnreportedUsage(path, reported)
+	_, err := readUnreported(path, reported)
 	require.NoError(t, err)
 
 	writeTranscript(t, path, []string{
@@ -1322,7 +1322,7 @@ func TestReadUnreportedUsageSkipsReplayedHistory(t *testing.T) {
 		`{"type":"user","message":{"role":"user","content":[{"tool_use_id":"toolu_old","type":"tool_result","content":"old"}]}}`,
 		old,
 	})
-	usage, err := ReadUnreportedUsage(path, reported)
+	usage, err := readUnreported(path, reported)
 	require.NoError(t, err)
 	require.NotNil(t, usage)
 	assert.Equal(t, Usage{InputTokens: 1, OutputTokens: 20}, *usage)
@@ -1340,9 +1340,9 @@ func TestReadUnreportedUsageScopesSyntheticKeysToTheFile(t *testing.T) {
 	writeTranscript(t, sub, []string{entry})
 
 	reported := Reported{}
-	a, err := ReadUnreportedUsage(main, reported)
+	a, err := readUnreported(main, reported)
 	require.NoError(t, err)
-	b, err := ReadUnreportedUsage(sub, reported)
+	b, err := readUnreported(sub, reported)
 	require.NoError(t, err)
 	require.NotNil(t, a)
 	require.NotNil(t, b)
@@ -1354,7 +1354,7 @@ func TestReadUnreportedUsageSumsFallbackIterations(t *testing.T) {
 	writeTranscript(t, path, []string{
 		`{"type":"assistant","message":{"id":"msg_f","role":"assistant","content":[],"usage":` + fallbackUsage + `}}`,
 	})
-	usage, err := ReadUnreportedUsage(path, Reported{})
+	usage, err := readUnreported(path, Reported{})
 	require.NoError(t, err)
 	require.NotNil(t, usage)
 	turn, err := ReadTurnUsage(path)
@@ -1363,6 +1363,32 @@ func TestReadUnreportedUsageSumsFallbackIterations(t *testing.T) {
 }
 
 func TestReadUnreportedUsageMissingFile(t *testing.T) {
-	_, err := ReadUnreportedUsage(filepath.Join(t.TempDir(), "missing.jsonl"), Reported{})
+	_, err := readUnreported(filepath.Join(t.TempDir(), "missing.jsonl"), Reported{})
 	assert.Error(t, err)
+}
+
+func readUnreported(path string, reported Reported) (*Usage, error) {
+	calls, err := ReadCallUsage(path)
+	if err != nil {
+		return nil, err
+	}
+	return calls.Unreported(reported), nil
+}
+
+// A fork's transcript opens with a copy of the parent call that launched it
+// (same message id and usage), then the directive. Only the fork's own calls
+// after the directive are its usage.
+func TestReadCallUsageDropsAForksInheritedContext(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "agent-f1.jsonl")
+	writeTranscript(t, path, []string{
+		`{"type":"fork-context-ref","agentId":"f1","parentSessionId":"sess-1"}`,
+		`{"type":"assistant","isSidechain":true,"parentUuid":null,"message":{"id":"msg_parent","role":"assistant","content":[{"type":"tool_use","id":"toolu_1","name":"Agent","input":{}}],"usage":{"input_tokens":2,"output_tokens":460,"cache_read_input_tokens":291524}}}`,
+		`{"type":"user","isSidechain":true,"message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_1","content":"Fork started"},{"type":"text","text":"<fork-boilerplate>…</fork-boilerplate>\nYour directive: count lines"}]}}`,
+		`{"type":"assistant","isSidechain":true,"message":{"id":"msg_fork","role":"assistant","content":[{"type":"text","text":"3"}],"usage":{"input_tokens":1,"output_tokens":9,"cache_read_input_tokens":291000}}}`,
+	})
+
+	usage, err := readUnreported(path, Reported{})
+	require.NoError(t, err)
+	require.NotNil(t, usage)
+	assert.Equal(t, Usage{InputTokens: 1, OutputTokens: 9, CacheReadInputTokens: 291000}, *usage)
 }

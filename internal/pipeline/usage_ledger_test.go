@@ -313,3 +313,196 @@ func appendLines(t *testing.T, path string, lines ...string) {
 		require.NoError(t, err)
 	}
 }
+
+func assistantLine(id string, output int) string {
+	return `{"type":"assistant","message":{"id":"` + id + `","role":"assistant","stop_reason":"end_turn","content":[{"type":"text","text":"x"}],"usage":{"input_tokens":1,"output_tokens":` + strconv.Itoa(output) + `,"cache_creation_input_tokens":0,"cache_read_input_tokens":0}}}`
+}
+
+func promptLine(text string) string {
+	return `{"type":"user","message":{"role":"user","content":"` + text + `"}}`
+}
+
+// legacyTranscript writes a main transcript whose first turn an older plugin
+// version already reported, and opens the second turn.
+func legacyTranscript(t *testing.T, s *setup) string {
+	t.Helper()
+	tp := filepath.Join(t.TempDir(), "sess-1.jsonl")
+	appendLines(t, tp, promptLine("first"), assistantLine("msg_1", 1000), promptLine("second"), assistantLine("msg_2", 30))
+	s.feed(t, map[string]any{"hook_event_name": "UserPromptSubmit", "session_id": "sess-1", "prompt": "second"})
+	return tp
+}
+
+// In a session that predates the ledger, a SubagentStop can flush first and
+// create the ledger. The main transcript must still switch over by the turn
+// rule at its own first flush, not look brand new.
+func TestProcess_LegacySessionWhoseSubagentFlushesFirst(t *testing.T) {
+	url, spans, mu := mockOTLPServer(t)
+	s := newSetup(t, url)
+	tp := legacyTranscript(t, s)
+
+	s.feed(t, map[string]any{"hook_event_name": "SubagentStart", "session_id": "sess-1", "agent_id": "a1"})
+	agentTp := filepath.Join(t.TempDir(), "agent-a1.jsonl")
+	appendLines(t, agentTp, promptLine("task"), assistantLine("msg_a", 7))
+	s.feed(t, map[string]any{"hook_event_name": "SubagentStop", "session_id": "sess-1", "agent_id": "a1",
+		"transcript_path": tp, "agent_transcript_path": agentTp})
+	s.feed(t, map[string]any{"hook_event_name": "Stop", "session_id": "sess-1", "transcript_path": tp})
+
+	mu.Lock()
+	defer mu.Unlock()
+	require.Len(t, *spans, 2)
+	assert.Equal(t, "7", intAttr(t, (*spans)[0], "gen_ai.usage.output_tokens"))
+	assert.Equal(t, "30", intAttr(t, (*spans)[1], "gen_ai.usage.output_tokens"), "the open turn only, not msg_1 again")
+}
+
+// In a session that predates the ledger, the old version reported the last
+// completed turn at its Stop. A first flush with no turn open reports nothing.
+func TestProcess_LegacySessionFirstFlushWithNoOpenTurnReportsNothing(t *testing.T) {
+	url, spans, mu := mockOTLPServer(t)
+	s := newSetup(t, url)
+	tp := legacyTranscript(t, s)
+	otlp.ClearTraceContext(s.sessionDir("sess-1"))
+
+	s.feed(t, map[string]any{"hook_event_name": "Stop", "session_id": "sess-1", "transcript_path": tp})
+	appendLines(t, tp, assistantLine("msg_3", 5))
+	s.feed(t, map[string]any{"hook_event_name": "SessionEnd", "session_id": "sess-1", "transcript_path": tp})
+
+	mu.Lock()
+	defer mu.Unlock()
+	require.Len(t, *spans, 1, "the continuation Stop has nothing the old version did not report")
+	assert.Equal(t, "5", intAttr(t, (*spans)[0], "gen_ai.usage.output_tokens"))
+}
+
+// A ledger that does not decode cannot say what was reported. It is treated
+// like a session that predates the ledger, not like an empty one.
+func TestProcess_CorruptLedgerDoesNotReportTheSessionAgain(t *testing.T) {
+	url, spans, mu := mockOTLPServer(t)
+	s := newSetup(t, url)
+	tp := legacyTranscript(t, s)
+	require.NoError(t, os.WriteFile(filepath.Join(s.sessionDir("sess-1"), usageLedgerFile), []byte("{not json"), 0o644))
+
+	s.feed(t, map[string]any{"hook_event_name": "Stop", "session_id": "sess-1", "transcript_path": tp})
+
+	mu.Lock()
+	defer mu.Unlock()
+	require.Len(t, *spans, 1)
+	assert.Equal(t, "30", intAttr(t, (*spans)[0], "gen_ai.usage.output_tokens"))
+}
+
+// A resumed session can continue a sub-agent. Its transcript's earlier calls
+// were reported before the session ended, so only its new calls count.
+func TestProcess_ResumedSessionDoesNotReportASubagentsHistoryAgain(t *testing.T) {
+	url, spans, mu := mockOTLPServer(t)
+	s := newSetup(t, url)
+
+	dir := t.TempDir()
+	tp := filepath.Join(dir, "sess-1.jsonl")
+	agentTp := filepath.Join(dir, "sess-1", "subagents", "agent-a1.jsonl")
+	require.NoError(t, os.MkdirAll(filepath.Dir(agentTp), 0o755))
+	appendLines(t, tp, promptLine("first"), assistantLine("msg_1", 10))
+	appendLines(t, agentTp, promptLine("task"), assistantLine("msg_a1", 500))
+
+	s.feed(t, map[string]any{"hook_event_name": "SessionStart", "session_id": "sess-1", "source": "resume", "transcript_path": tp})
+	s.feed(t, map[string]any{"hook_event_name": "UserPromptSubmit", "session_id": "sess-1", "prompt": "continue the agent"})
+	s.feed(t, map[string]any{"hook_event_name": "SubagentStart", "session_id": "sess-1", "agent_id": "a1"})
+	appendLines(t, agentTp, promptLine("more"), assistantLine("msg_a2", 8))
+	s.feed(t, map[string]any{"hook_event_name": "SubagentStop", "session_id": "sess-1", "agent_id": "a1",
+		"transcript_path": tp, "agent_transcript_path": agentTp})
+
+	mu.Lock()
+	defer mu.Unlock()
+	require.Len(t, *spans, 1)
+	assert.Equal(t, "8", intAttr(t, (*spans)[0], "gen_ai.usage.output_tokens"))
+}
+
+// A foreground fork stops before its parent. The parent call copied into the
+// fork's transcript stays on the parent's chat span.
+func TestProcess_ForkDoesNotCarryItsParentsCall(t *testing.T) {
+	url, spans, mu := mockOTLPServer(t)
+	s := newSetup(t, url)
+
+	dir := t.TempDir()
+	tp := filepath.Join(dir, "sess-1.jsonl")
+	require.NoError(t, os.WriteFile(tp, nil, 0o644))
+	s.feed(t, map[string]any{"hook_event_name": "SessionStart", "session_id": "sess-1", "transcript_path": tp})
+	s.feed(t, map[string]any{"hook_event_name": "UserPromptSubmit", "session_id": "sess-1", "prompt": "fork it"})
+	appendLines(t, tp, promptLine("fork it"), assistantLine("msg_launch", 460))
+
+	s.feed(t, map[string]any{"hook_event_name": "SubagentStart", "session_id": "sess-1", "agent_id": "f1"})
+	forkTp := filepath.Join(dir, "sess-1", "subagents", "agent-f1.jsonl")
+	require.NoError(t, os.MkdirAll(filepath.Dir(forkTp), 0o755))
+	appendLines(t, forkTp,
+		`{"type":"fork-context-ref","agentId":"f1","parentSessionId":"sess-1"}`,
+		assistantLine("msg_launch", 460),
+		`{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_1","content":"Fork started"},{"type":"text","text":"<fork-boilerplate>…</fork-boilerplate>\nYour directive: count"}]}}`,
+		assistantLine("msg_fork", 9),
+	)
+	s.feed(t, map[string]any{"hook_event_name": "SubagentStop", "session_id": "sess-1", "agent_id": "f1",
+		"transcript_path": tp, "agent_transcript_path": forkTp})
+	appendLines(t, tp, assistantLine("msg_after", 3))
+	s.feed(t, map[string]any{"hook_event_name": "Stop", "session_id": "sess-1", "transcript_path": tp})
+
+	mu.Lock()
+	defer mu.Unlock()
+	require.Len(t, *spans, 2)
+	assert.Equal(t, "9", intAttr(t, (*spans)[0], "gen_ai.usage.output_tokens"), "the fork's own call")
+	assert.Equal(t, "463", intAttr(t, (*spans)[1], "gen_ai.usage.output_tokens"), "the launch call and the one after it")
+}
+
+// A span that was not exported takes its usage back, so the next flush
+// carries it instead of the calls being recorded as reported and never sent.
+func TestProcess_UnexportedUsageGoesOnTheNextSpan(t *testing.T) {
+	url, spans, mu := mockOTLPServer(t)
+	s := newSetup(t, url)
+
+	tp := filepath.Join(t.TempDir(), "sess-1.jsonl")
+	require.NoError(t, os.WriteFile(tp, nil, 0o644))
+	s.feed(t, map[string]any{"hook_event_name": "SessionStart", "session_id": "sess-1", "transcript_path": tp})
+	s.feed(t, map[string]any{"hook_event_name": "UserPromptSubmit", "session_id": "sess-1", "prompt": "go"})
+	appendLines(t, tp, promptLine("go"), assistantLine("msg_1", 40))
+
+	s.cfg.OTLPUrl = unreachableURL(t)
+	s.feed(t, map[string]any{"hook_event_name": "Stop", "session_id": "sess-1", "transcript_path": tp})
+	s.cfg.OTLPUrl = url
+	s.feed(t, map[string]any{"hook_event_name": "UserPromptSubmit", "session_id": "sess-1", "prompt": "again"})
+	appendLines(t, tp, promptLine("again"), assistantLine("msg_2", 2))
+	s.feed(t, map[string]any{"hook_event_name": "Stop", "session_id": "sess-1", "transcript_path": tp})
+
+	mu.Lock()
+	defer mu.Unlock()
+	require.Len(t, *spans, 1)
+	assert.Equal(t, "42", intAttr(t, (*spans)[0], "gen_ai.usage.output_tokens"))
+}
+
+// A flush that cannot take the ledger lock reports nothing rather than writing
+// unlocked; the calls go on the next flush.
+func TestProcess_BusyLedgerLeavesUsageForTheNextFlush(t *testing.T) {
+	url, spans, mu := mockOTLPServer(t)
+	s := newSetup(t, url)
+
+	tp := filepath.Join(t.TempDir(), "sess-1.jsonl")
+	require.NoError(t, os.WriteFile(tp, nil, 0o644))
+	s.feed(t, map[string]any{"hook_event_name": "SessionStart", "session_id": "sess-1", "transcript_path": tp})
+	s.feed(t, map[string]any{"hook_event_name": "UserPromptSubmit", "session_id": "sess-1", "prompt": "go"})
+	appendLines(t, tp, promptLine("go"), assistantLine("msg_1", 40))
+
+	lock := filepath.Join(s.sessionDir("sess-1"), usageLedgerLockFile)
+	require.NoError(t, os.WriteFile(lock, nil, 0o644))
+	s.feed(t, map[string]any{"hook_event_name": "Stop", "session_id": "sess-1", "transcript_path": tp})
+	require.NoError(t, os.Remove(lock))
+	s.feed(t, map[string]any{"hook_event_name": "SessionEnd", "session_id": "sess-1", "transcript_path": tp})
+
+	mu.Lock()
+	defer mu.Unlock()
+	require.Len(t, *spans, 2)
+	assert.False(t, hasIntAttr((*spans)[0], "gen_ai.usage.output_tokens"))
+	assert.Equal(t, "40", intAttr(t, (*spans)[1], "gen_ai.usage.output_tokens"))
+}
+
+func hasIntAttr(span otlp.Span, key string) bool {
+	for _, a := range span.Attributes {
+		if a.Key == key {
+			return true
+		}
+	}
+	return false
+}

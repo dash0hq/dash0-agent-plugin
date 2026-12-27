@@ -42,17 +42,27 @@ Per-session state lands in `<CLAUDE_PLUGIN_DATA>/<session_id>/` (`started`,
 ## How token usage reaches a span
 
 Each flush (`Stop`, `StopFailure`, `SubagentStop`, `SessionEnd`) reports the
-transcript usage that no earlier span carries (`transcript.ReadUnreportedUsage`).
+transcript usage that no earlier span carries (`transcript.ReadCallUsage`).
 `reported_usage.json` records, per API call (message id), the usage already
 reported, so a call streamed as several entries is billed once at its last
 entry's counts, and replayed history adds nothing. Turn boundaries play no part:
 calls before an auto-compaction, before a message typed mid-turn, or in a turn
-interrupted with Esc (which gets no `Stop`) land on the next flush.
+interrupted with Esc (which gets no `Stop`) land on the next flush. A fork
+sub-agent's transcript opens with a copy of its parent's launching call; the
+fork's span counts only the calls after its directive.
 
-`SessionStart` seeds the ledger with every call already in the transcript, so a
-resumed session does not report its history again. A session that started under a
-plugin version without the ledger keeps the old rule (the current turn's calls) for
-one flush, then switches.
+The transcript is parsed before the ledger lock is taken, and the lock covers
+only the ledger's read-merge-write. A flush that cannot take the lock reports
+nothing and leaves its calls to the next flush. A flush whose span fails to
+export takes its record back, so the next flush carries those calls.
+
+A new or resumed session's `SessionStart` seeds the ledger with every call
+already in its transcript and its sub-agents' transcripts, so a resumed session
+does not report its history again. A session that started under a plugin
+version without the ledger switches one transcript at a time: a transcript's
+first flush keeps the old rule (the open turn's calls, or nothing when no turn
+is open), then uses the ledger. A ledger that does not decode is handled the
+same way.
 
 A `Stop` that finds no open turn is a continuation Claude Code ran without a
 prompt, for example after a blocking `Stop` hook (`/goal`). When it has unreported

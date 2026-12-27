@@ -148,9 +148,12 @@ func Process(event map[string]any, cfg otlp.Config, dataDir string, now time.Tim
 				return res, err
 			}
 			_ = os.WriteFile(startedFile, nil, 0o644)
+			// Only here: a SessionStart after compaction or /clear keeps the
+			// ledger, and one in a session that started before the ledger existed
+			// must not mark its open turn's calls as reported.
+			transcriptPath, _ := event["transcript_path"].(string)
+			seedUsageLedger(sessionDir, transcriptPath, sessionID)
 		}
-		transcriptPath, _ := event["transcript_path"].(string)
-		seedUsageLedger(sessionDir, transcriptPath)
 	}
 
 	if hookEvent == "UserPromptSubmit" && agentID == "" {
@@ -535,8 +538,9 @@ func EnrichToolEvent(event map[string]any) {
 	}
 }
 
-func sendLLMTrace(event map[string]any, cfg otlp.Config, ts time.Time, dataDir string, failed bool) error {
+func sendLLMTrace(event map[string]any, cfg otlp.Config, ts time.Time, dataDir string, failed bool) (err error) {
 	agentID, _ := event["agent_id"].(string)
+	hookEvent, _ := event["hook_event_name"].(string)
 
 	// For subagent spans, prefer the snapshot taken at SubagentStart: by the
 	// time a SubagentStop arrives the session context may already be cleared
@@ -567,7 +571,16 @@ func sendLLMTrace(event map[string]any, cfg otlp.Config, ts time.Time, dataDir s
 	// also keeps Codex/Cursor out of the Claude-format read and its wait below.
 	// Read at most once: a context-less Stop reads it early to decide whether
 	// there is anything to send.
+	// Usage is recorded as reported when it is read, so a span that is not
+	// exported takes it back and the next flush carries it.
+	turnOpen := ctx != nil
 	var usage *transcript.Usage
+	var undoUsage func()
+	defer func() {
+		if err != nil && undoUsage != nil {
+			undoUsage()
+		}
+	}()
 	usageRead := false
 	readUsage := func() *transcript.Usage {
 		if usageRead {
@@ -584,12 +597,15 @@ func sendLLMTrace(event map[string]any, cfg otlp.Config, ts time.Time, dataDir s
 		// completed turn (failed==false) may still end at a mid-turn tool_use
 		// entry when this hook fires — dropping the final, often cache-heavy,
 		// API call's usage. Wait briefly for the terminal entry to land.
-		if !failed {
+		// SessionEnd has no turn to wait for: after /exit the transcript ends at
+		// the command entry, which never completes, so the wait would always run
+		// out its budget.
+		if !failed && hookEvent != "SessionEnd" {
 			waitForTurnComplete(transcriptPath)
 		}
 		var err error
-		if usage, err = readUnreportedUsage(dataDir, transcriptPath); err != nil {
-			fmt.Fprintf(os.Stderr, "on-event: reading transcript: %v\n", err)
+		if usage, undoUsage, err = readUnreportedUsage(dataDir, transcriptPath, turnOpen); err != nil {
+			fmt.Fprintf(os.Stderr, "on-event: reading transcript usage: %v\n", err)
 		}
 		return usage
 	}

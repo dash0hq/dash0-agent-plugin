@@ -5,8 +5,10 @@ package copilot
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -400,6 +402,7 @@ func newestConversationSpans(dir, sessionID string) []otelSpan {
 	if err != nil {
 		return nil
 	}
+	buf := make([]byte, 64*1024)
 	var best []otelSpan
 	var bestMod time.Time
 	for _, e := range entries {
@@ -407,25 +410,15 @@ func newestConversationSpans(dir, sessionID string) []otelSpan {
 			continue
 		}
 		info, err := e.Info()
-		if err != nil {
+		if err != nil || (best != nil && !info.ModTime().After(bestMod)) {
 			continue
 		}
-		spans := conversationSpans(filepath.Join(dir, e.Name()), sessionID)
-		if len(spans) == 0 {
-			continue
-		}
-		if best == nil || info.ModTime().After(bestMod) {
+		spans := conversationSpans(filepath.Join(dir, e.Name()), sessionID, buf)
+		if len(spans) != 0 {
 			best, bestMod = spans, info.ModTime()
 		}
 	}
 	return best
-}
-
-// rawSpan is one parsed native-OTel span record before conversation filtering.
-type rawSpan struct {
-	span    otelSpan
-	traceID string
-	conv    string
 }
 
 // conversationSpans returns the file's spans belonging to this conversation, in
@@ -434,68 +427,93 @@ type rawSpan struct {
 // via context propagation) shares the turn's native traceId. Membership is
 // therefore: carries the conversation.id directly, OR shares a traceId with a
 // span that does.
-func conversationSpans(path, sessionID string) []otelSpan {
+func conversationSpans(path, sessionID string, buf []byte) []otelSpan {
 	f, err := os.Open(path)
 	if err != nil {
 		return nil
 	}
 	defer func() { _ = f.Close() }()
+	info, err := f.Stat()
+	if err != nil {
+		return nil
+	}
+	// Both passes must see the same append-only prefix. Otherwise a chat
+	// appended between passes could advance the cursor past its earlier tools.
+	scanner := func() *bufio.Scanner {
+		sc := bufio.NewScanner(io.NewSectionReader(f, 0, info.Size()))
+		sc.Buffer(buf, 8*1024*1024) // retain the 8 MiB per-line cap
+		return sc
+	}
 
-	var raws []rawSpan
-	convTraces := make(map[string]bool)
-	sc := bufio.NewScanner(f)
-	// 8MB per-line cap. A span exceeding it would stop the scan, dropping that
-	// span and later ones. Accepted v1 limitation (code review #9) — revisit
-	// (skip-and-continue) if oversized spans show up in practice.
-	sc.Buffer(make([]byte, 0, 1024*1024), 8*1024*1024)
-	for sc.Scan() {
+	// Most Stops search files for other conversations. A native session ID
+	// appears literally or with Unicode escapes. A hit in the bytes is only
+	// a hint: even a tool result can mention the ID. Verify the exact attribute
+	// without decoding the message and tool payloads.
+	id := []byte(sessionID)
+	traces := make(map[string]bool)
+	direct := make(map[int]bool)
+	sc := scanner()
+	for i := 0; sc.Scan(); i++ {
 		line := sc.Bytes()
-		if len(line) == 0 {
+		if !bytes.Contains(line, id) && !bytes.Contains(line, []byte(`\u`)) {
 			continue
 		}
-		var rec map[string]any
-		if err := json.Unmarshal(line, &rec); err != nil {
-			continue // skip torn/partial lines (concurrent writers) — graceful
+		var ref struct {
+			Type       string `json:"type,case:strict"`
+			TraceID    string `json:"traceId,case:strict"`
+			Attributes struct {
+				ConversationID string `json:"gen_ai.conversation.id,case:strict"`
+			} `json:"attributes,case:strict"`
 		}
-		if t, _ := rec["type"].(string); t != "span" {
+		if json.Unmarshal(line, &ref) != nil || ref.Type != "span" || ref.Attributes.ConversationID != sessionID {
+			continue
+		}
+		direct[i] = true
+		if ref.TraceID != "" {
+			traces[ref.TraceID] = true
+		}
+	}
+	if len(direct) == 0 {
+		return nil
+	}
+
+	// A tool can precede the first span naming its conversation. Revisit the
+	// file in order once all its traces are known, retaining only our spans.
+	var spans []otelSpan
+	sc = scanner()
+	for i := 0; sc.Scan(); i++ {
+		line := sc.Bytes()
+		if !direct[i] {
+			var ref struct {
+				TraceID string `json:"traceId,case:strict"`
+			}
+			if len(traces) == 0 || json.Unmarshal(line, &ref) != nil || !traces[ref.TraceID] {
+				continue
+			}
+		}
+		var rec map[string]any
+		if err := json.Unmarshal(line, &rec); err != nil || rec["type"] != "span" {
 			continue
 		}
 		attrs, _ := rec["attributes"].(map[string]any)
-		if attrs == nil {
+		traceID, _ := rec["traceId"].(string)
+		if attrs == nil || (attrString(attrs, "gen_ai.conversation.id") != sessionID && !traces[traceID]) {
 			continue
 		}
 		spanID, _ := rec["spanId"].(string)
 		parentID, _ := rec["parentSpanId"].(string)
 		name, _ := rec["name"].(string)
-		traceID, _ := rec["traceId"].(string)
-		conv := attrString(attrs, "gen_ai.conversation.id")
-		if conv == sessionID && traceID != "" {
-			convTraces[traceID] = true
-		}
-		raws = append(raws, rawSpan{
-			span: otelSpan{
-				spanID:       spanID,
-				parentSpanID: parentID,
-				name:         name,
-				start:        otelTime(rec["startTime"]),
-				end:          otelTime(rec["endTime"]),
-				failed:       otelFailed(rec["status"]),
-				attrs:        attrs,
-			},
-			traceID: traceID,
-			conv:    conv,
+		spans = append(spans, otelSpan{
+			spanID:       spanID,
+			parentSpanID: parentID,
+			name:         name,
+			start:        otelTime(rec["startTime"]),
+			end:          otelTime(rec["endTime"]),
+			failed:       otelFailed(rec["status"]),
+			attrs:        attrs,
 		})
 	}
-	// Tolerate scan errors (e.g. an oversized/torn line from a concurrent
-	// writer): keep whatever parsed cleanly — graceful degradation.
-	_ = sc.Err()
-
-	var spans []otelSpan
-	for _, r := range raws {
-		if r.conv == sessionID || (r.traceID != "" && convTraces[r.traceID]) {
-			spans = append(spans, r.span)
-		}
-	}
+	// Tolerate scan errors and torn records: keep whatever parsed cleanly.
 	return spans
 }
 

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -350,6 +351,121 @@ func TestReadTurn_fileDiscoveryByConversationID(t *testing.T) {
 	require.NotNil(t, turn)
 	require.NotNil(t, turn.Usage)
 	assert.Equal(t, int64(100), turn.Usage.InputTokens)
+}
+
+func TestReadTurn_newerFileOnlyMentionsConversation(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("DASH0_COPILOT_OTEL_DIR", dir)
+	newer := filepath.Join(dir, "a.jsonl")
+	writeLines(t, newer,
+		`{"type":"log","attributes":{"gen_ai.conversation.id":"conv-1"}}`,
+		`{"type":"span","traceId":"other","attributes":{"gen_ai.conversation.id":"other","GEN_AI.CONVERSATION.ID":"conv-1"}}`,
+		`{"type":"span","attributes":{"gen_ai.conversation.id":"conv-10","gen_ai.tool.call.result":"conv-1"}}`,
+		`{"type":"span","attributes":{"gen_ai.conversation.id":"conv-1"`)
+	turn, cursor := ReadTurn("conv-1")
+	assert.Nil(t, turn)
+	assert.Empty(t, cursor)
+
+	// Only a complete span's exact conversation attribute establishes membership.
+	// A JSON escape in the ID and the absence of a trace ID are both valid.
+	older := filepath.Join(dir, "b.jsonl")
+	writeLines(t, older,
+		`{"type":"span","name":"chat gpt","spanId":"ours","attributes":{"gen_ai.conversation.id": "conv-\u0031","gen_ai.usage.input_tokens":7}}`)
+	past := time.Now().Add(-time.Hour)
+	require.NoError(t, os.Chtimes(older, past, past))
+	turn, cursor = ReadTurn("conv-1")
+	require.NotNil(t, turn)
+	require.NotNil(t, turn.Usage)
+	assert.Equal(t, int64(7), turn.Usage.InputTokens)
+	assert.Equal(t, "ours", cursor)
+}
+
+func TestReadTurn_traceBeforeConversation(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("DASH0_COPILOT_OTEL_DIR", dir)
+	path := filepath.Join(dir, "shared.jsonl")
+	writeLines(t, path,
+		nativeSpanLine(t, "ours", "child", "agent", "execute_tool bash", 1, 2, 0, map[string]any{}),
+		nativeSpanLine(t, "ours", "agent", "task", "invoke_agent task", 1, 3, 0, map[string]any{}),
+		nativeSpanLine(t, "ours", "task", "", "execute_tool task", 1, 4, 0, map[string]any{"gen_ai.tool.call.id": "call_task"}),
+		nativeSpanLine(t, "other", "foreign", "", "execute_tool bash", 1, 2, 0, map[string]any{"gen_ai.tool.call.result": "ours"}),
+		nativeSpanLine(t, "ours", "chat", "", "chat gpt", 4, 5, 0, map[string]any{"gen_ai.conversation.id": "conv-1"}),
+		`{"type":"span","traceId":"ours","spanId":"partial"`)
+
+	turn, cursor := ReadTurn("conv-1")
+	require.NotNil(t, turn)
+	require.Len(t, turn.Tools, 2)
+	assert.Equal(t, "child", turn.Tools[0].SpanID)
+	assert.Equal(t, "agent", turn.Tools[0].ParentSpanID)
+	require.Len(t, turn.Agents, 1)
+	assert.Equal(t, "task", turn.Agents[0].ParentSpanID)
+	assert.Equal(t, "call_task", turn.Agents[0].CallID)
+	assert.Equal(t, "chat", cursor)
+	SaveCursor("conv-1", cursor)
+
+	// The only record identifying the trace is now behind the cursor.
+	appendLines(t, path, nativeSpanLine(t, "ours", "late", "", "execute_tool bash", 5, 6, 0, map[string]any{}))
+	turn, cursor = ReadTurn("conv-1")
+	require.NotNil(t, turn)
+	assert.Nil(t, turn.Usage)
+	require.Len(t, turn.Tools, 1)
+	assert.Equal(t, "late", cursor)
+	SaveCursor("conv-1", cursor)
+	turn, cursor = ReadTurn("conv-1")
+	assert.Nil(t, turn)
+	assert.Empty(t, cursor)
+}
+
+func TestReadTurn_unrelatedFileAllocations(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("DASH0_COPILOT_OTEL_DIR", dir)
+	path := filepath.Join(dir, "unrelated.jsonl")
+	line := chatSpanLine("span", "unrelated", 10, 2, 0, 0, 0, "gpt") + "\n"
+	allocs := func(records int) float64 {
+		require.NoError(t, os.WriteFile(path, []byte(strings.Repeat(line, records)), 0o600))
+		return testing.AllocsPerRun(3, func() { ReadTurn("missing") })
+	}
+	// Allow noise from directory and file I/O, but no per-record decoding.
+	small := allocs(1)
+	assert.Less(t, allocs(512), small+100)
+}
+
+func BenchmarkReadTurnUnrelatedFiles(b *testing.B) {
+	dir := b.TempDir()
+	b.Setenv("DASH0_COPILOT_OTEL_DIR", dir)
+	// Five files of about 4 MiB each. Put the only match at the end of the
+	// oldest file so even newest-first discovery must search the whole set.
+	line := fmt.Sprintf(`{"type":"span","name":"chat gpt","traceId":"other","spanId":"foreign","attributes":{"gen_ai.conversation.id":"another-session","gen_ai.input.messages":%q}}`, strings.Repeat("synthetic input\n", 256))
+	noise := strings.Repeat(line+"\n", 1024)
+	match := `{"type":"span","name":"chat gpt","traceId":"mine","spanId":"ours","attributes":{"gen_ai.conversation.id":"matching","gen_ai.usage.input_tokens":7}}` + "\n"
+	for i := range 5 {
+		path := filepath.Join(dir, fmt.Sprintf("%d.jsonl", i))
+		data := noise
+		if i == 0 {
+			data += match
+		}
+		require.NoError(b, os.WriteFile(path, []byte(data), 0o600))
+		if i == 0 {
+			past := time.Now().Add(-time.Hour)
+			require.NoError(b, os.Chtimes(path, past, past))
+		}
+	}
+	for _, session := range []string{"missing", "matching"} {
+		b.Run(session, func(b *testing.B) {
+			b.SetBytes(int64(5*len(noise) + len(match)))
+			b.ReportAllocs()
+			for b.Loop() {
+				turn, cursor := ReadTurn(session)
+				if session == "matching" {
+					if turn == nil || turn.Usage == nil || turn.Usage.InputTokens != 7 || cursor != "ours" {
+						b.Fatal("missing or incorrect turn")
+					}
+				} else if turn != nil || cursor != "" {
+					b.Fatal("unexpected turn")
+				}
+			}
+		})
+	}
 }
 
 func TestReadTurn_absentGraceful(t *testing.T) {

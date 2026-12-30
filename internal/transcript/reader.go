@@ -111,7 +111,7 @@ func (r *Reader) Refresh() error {
 	}
 	defer func() { _ = f.Close() }()
 
-	if tailHash(f, r.state.Offset) != r.state.Tail {
+	if tail, ok := tailHash(f, r.state.Offset); !ok || tail != r.state.Tail {
 		r.state = readState{}
 	}
 	start := r.state.Offset
@@ -135,7 +135,13 @@ func (r *Reader) Refresh() error {
 	if r.state.Offset == start {
 		return nil
 	}
-	r.state.Tail = tailHash(f, r.state.Offset)
+	tail, ok := tailHash(f, r.state.Offset)
+	if !ok {
+		// The transcript was shortened during this read. Storing nothing leaves
+		// the previous state, whose Tail the next Refresh checks again.
+		return nil
+	}
+	r.state.Tail = tail
 	r.save()
 	return nil
 }
@@ -149,18 +155,19 @@ func (r *Reader) save() {
 	}
 }
 
-// tailHash hashes up to 256 bytes before offset. It returns "" at offset 0 and
-// "unreadable", which matches no stored hash, when the file is shorter.
-func tailHash(f io.ReaderAt, offset int64) string {
+// tailHash hashes up to 4096 bytes before offset, and reports false when the
+// file is shorter than offset. A short window is not enough: entries can end in
+// fields that never change, such as the working directory and session ID.
+func tailHash(f io.ReaderAt, offset int64) (hash string, ok bool) {
 	if offset == 0 {
-		return ""
+		return "", true
 	}
-	tail := make([]byte, min(offset, 256))
+	tail := make([]byte, min(offset, 4096))
 	if _, err := io.ReadFull(io.NewSectionReader(f, offset-int64(len(tail)), int64(len(tail))), tail); err != nil {
-		return "unreadable"
+		return "", false
 	}
 	sum := sha256.Sum256(tail)
-	return hex.EncodeToString(sum[:])
+	return hex.EncodeToString(sum[:]), true
 }
 
 func (s *readState) apply(entry transcriptEntry) {

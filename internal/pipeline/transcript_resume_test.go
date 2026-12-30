@@ -35,9 +35,10 @@ func TestProcess_HooksReadOnlyWhatWasAddedToTheTranscript(t *testing.T) {
 		}
 	}
 
-	history := strings.Repeat("\n", 1000) + turn(1)
-	runTurn(history)
-	runTurn(strings.Repeat("#", 1000) + turn(1) + turn(2))
+	// Rewriting the end of what was read would make the reader start over.
+	unchanged := strings.Repeat("\n", 5000) + turn(1)
+	runTurn(strings.Repeat("\n", 1000) + unchanged)
+	runTurn(strings.Repeat("#", 1000) + unchanged + turn(2))
 
 	mu.Lock()
 	defer mu.Unlock()

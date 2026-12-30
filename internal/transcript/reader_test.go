@@ -103,18 +103,23 @@ func usageTurn(n, outputTokens int) string {
 
 func TestRefreshStartsOverWhenTheTranscriptWasRewritten(t *testing.T) {
 	original := usageTurn(1, 10) + usageTurn(2, 20)
+	// Fields that repeat on every entry can end it with the same bytes.
+	sameEnding := func(n, outputTokens int) string {
+		return strings.TrimSuffix(usageTurn(n, outputTokens), "}\n") + `,"cwd":"/` + strings.Repeat("d", 300) + "\"}\n"
+	}
 
-	for name, rewritten := range map[string]string{
-		"shorter": usageTurn(3, 30),
-		"longer":  usageTurn(3, 30) + usageTurn(4, 40) + usageTurn(5, 50),
+	for name, tc := range map[string]struct{ original, rewritten string }{
+		"shorter":                     {original, usageTurn(3, 30)},
+		"longer":                      {original, usageTurn(3, 30) + usageTurn(4, 40) + usageTurn(5, 50)},
+		"same length and same ending": {sameEnding(1, 10), sameEnding(3, 30)},
 	} {
 		t.Run(name, func(t *testing.T) {
 			dir := t.TempDir()
 			path := filepath.Join(dir, "transcript.jsonl")
-			require.NoError(t, os.WriteFile(path, []byte(original), 0o644))
+			require.NoError(t, os.WriteFile(path, []byte(tc.original), 0o644))
 			require.NoError(t, OpenReader(path, dir).Refresh())
 
-			require.NoError(t, os.WriteFile(path, []byte(rewritten), 0o644))
+			require.NoError(t, os.WriteFile(path, []byte(tc.rewritten), 0o644))
 			resumed := OpenReader(path, dir)
 			require.NoError(t, resumed.Refresh())
 			fresh := OpenReader(path, t.TempDir())

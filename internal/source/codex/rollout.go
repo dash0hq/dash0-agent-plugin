@@ -124,7 +124,7 @@ func ReadSpawnedAgentID(rolloutPath, spawnCallID string) (string, error) {
 // stopping early when fn returns false.
 //
 // The error handling is the load-bearing part, and it is the rule
-// transcript.forEachEntry already follows for the same reason. A decoder recovers
+// transcript.Reader.Refresh already follows for the same reason. A decoder recovers
 // from a type mismatch: it consumed the value, so the stream is intact and the
 // record can be skipped. It cannot recover from a syntax error. It does not
 // advance, and More() answers from the buffered bytes rather than the decoder's

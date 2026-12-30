@@ -37,7 +37,10 @@ For a `--plugin-dir` load, Claude computes
 `CLAUDE_PLUGIN_DATA=~/.claude/plugins/data/<plugin-name>-inline` itself and
 ignores any preset value, which is why the build target above is that exact path.
 Per-session state lands in `<CLAUDE_PLUGIN_DATA>/<session_id>/` (`started`,
-`trace_context.json`, `events.jsonl`).
+`trace_context.json`, `events.jsonl`, `transcript_state_<hash>.json`). The last one
+stores how far each transcript has been read, so a hook reads only what was added
+since the previous one (`transcript.Reader`). Deleting it is safe: the next hook
+reads the transcript from the start.
 
 > Do **not** wire the hooks up through a project-level `.claude/settings.json` in
 > this repo. If you also have the plugin installed — which most of us do, since we
@@ -49,7 +52,7 @@ Per-session state lands in `<CLAUDE_PLUGIN_DATA>/<session_id>/` (`started`,
 
 ### Claude Code's own model calls are not captured
 
-Token usage is read from the session transcript (`transcript.ReadTurnUsage`, called
+Token usage is read from the session transcript (`transcript.Reader`, called
 from `internal/pipeline/pipeline.go`), which only walks `type == "assistant"` entries.
 Claude Code also makes its own auxiliary model calls — session-title generation is the
 one we have confirmed — and those are never written to the transcript as assistant

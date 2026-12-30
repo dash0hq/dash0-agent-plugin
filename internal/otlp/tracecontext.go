@@ -100,10 +100,12 @@ func writeContextFile(path string, ctx TraceContext) error {
 	if err != nil {
 		return err
 	}
-	return writeFileAtomically(path, data)
+	return WriteFileAtomically(path, data)
 }
 
-func writeFileAtomically(path string, data []byte) error {
+// WriteFileAtomically writes data to path through a temporary file renamed over
+// it, so a concurrent reader sees the whole old file or the whole new one.
+func WriteFileAtomically(path string, data []byte) error {
 	// Same directory as the target, so the rename cannot cross a filesystem
 	// boundary. The pid keeps concurrent writers off each other's temp file.
 	tmp := fmt.Sprintf("%s.tmp.%d", path, os.Getpid())
@@ -189,7 +191,7 @@ func MarkAgentTraceContextConsumed(dataDir, agentID string) error {
 	if err != nil {
 		return err
 	}
-	return writeFileAtomically(path, nil)
+	return WriteFileAtomically(path, nil)
 }
 
 // AgentTraceContextConsumed reports whether SubagentStop has consumed the
@@ -244,7 +246,7 @@ func SaveToolModel(dataDir, traceID, actorID, model string) error {
 	if err != nil {
 		return err
 	}
-	return writeFileAtomically(path, data)
+	return WriteFileAtomically(path, data)
 }
 
 // LoadToolModel reads the model cached for one trace actor. A missing cache

@@ -604,8 +604,8 @@ func sendLLMTrace(event map[string]any, cfg otlp.Config, ts time.Time, dataDir s
 		// Token usage is sourced two ways across agents. Some (Codex, Cursor)
 		// inject gen_ai.usage.* upstream in their normalizer, before Process runs;
 		// others (Claude Code) leave usage on the transcript for us to read here.
-		// Only take the transcript path when usage isn't already present — this
-		// also keeps Codex/Cursor out of the Claude-format read and its wait below.
+		// When usage is already present, keep it and skip the wait below. The
+		// transcript is still read, for the session title and slash command.
 		_, usagePresent := event["gen_ai.usage.input_tokens"]
 		reader := transcript.OpenReader(transcriptPath, dataDir)
 		var err error

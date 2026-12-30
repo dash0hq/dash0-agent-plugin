@@ -60,6 +60,10 @@ func readTranscript(path string) (*Reader, error) {
 	}
 }
 
+// The functions from here to HasAssistantEntry exist only in tests. They keep the
+// names of the package's former exported functions, so the tests written for
+// those run unchanged against Reader.
+
 func ReadTurnUsage(path string) (*Usage, error) {
 	r, err := readTranscript(path)
 	return r.TurnUsage(), err

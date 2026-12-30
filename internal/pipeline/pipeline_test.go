@@ -1740,7 +1740,7 @@ func TestProcess_PostToolUse_DoesNotWaitForATranscriptThatDoesNotExist(t *testin
 
 	start := time.Now()
 	for range 3 {
-		assert.Empty(t, waitForModel(missing))
+		assert.Empty(t, waitForModel(missing, t.TempDir()))
 	}
 	assert.Less(t, time.Since(start), modelWaitBudget,
 		"a transcript that does not exist is not a flush in progress; waiting on it even once spends the whole budget")

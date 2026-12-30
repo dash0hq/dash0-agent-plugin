@@ -345,7 +345,7 @@ func sendToolTrace(event map[string]any, cfg otlp.Config, ts time.Time, dataDir 
 			// A sub-agent's tool call after the spawning turn's Stop caches nothing,
 			// because the session context it would write to is gone by then. Those
 			// calls each read the transcript, which is correct but not free.
-			if m := waitForModel(tp); m != "" {
+			if m := waitForModel(tp, dataDir); m != "" {
 				event["model"] = m
 				rememberModel(dataDir, traceID, agentID, m)
 			}
@@ -606,19 +606,23 @@ func sendLLMTrace(event map[string]any, cfg otlp.Config, ts time.Time, dataDir s
 		// others (Claude Code) leave usage on the transcript for us to read here.
 		// Only take the transcript path when usage isn't already present — this
 		// also keeps Codex/Cursor out of the Claude-format read and its wait below.
-		if _, usagePresent := event["gen_ai.usage.input_tokens"]; !usagePresent {
+		_, usagePresent := event["gen_ai.usage.input_tokens"]
+		reader := transcript.OpenReader(transcriptPath, dataDir)
+		var err error
+		if usagePresent || failed {
+			err = reader.Refresh()
+		} else {
 			// The transcript (Claude Code format) is flushed asynchronously, so a
 			// completed turn (failed==false) may still end at a mid-turn tool_use
 			// entry when this hook fires — dropping the final, often cache-heavy,
 			// API call's usage. Wait briefly for the terminal entry to land.
-			if !failed {
-				waitForTurnComplete(transcriptPath)
-			}
-			usage, err := transcript.ReadTurnUsage(transcriptPath)
+			err = waitForTurnComplete(reader)
+		}
+		if !usagePresent {
 			if err != nil {
 				fmt.Fprintf(os.Stderr, "on-event: reading transcript: %v\n", err)
 			}
-			if usage != nil {
+			if usage := reader.TurnUsage(); usage != nil {
 				injectTurnUsage(event, usage)
 				// Alongside the usage it qualifies: billing mode exists to say what
 				// a cost figure means, so on a turn that reported no tokens it would
@@ -627,7 +631,7 @@ func sendLLMTrace(event map[string]any, cfg otlp.Config, ts time.Time, dataDir s
 			}
 		}
 
-		if title := transcript.ReadSessionTitle(transcriptPath); title != "" {
+		if title := reader.SessionTitle(); title != "" {
 			event["gen_ai.conversation.name"] = title
 		}
 
@@ -637,7 +641,7 @@ func sendLLMTrace(event map[string]any, cfg otlp.Config, ts time.Time, dataDir s
 		// both routes and skill_source separates them.
 		if agentID == "" {
 			if _, has := event["skill_name"]; !has {
-				if skill := transcript.ReadTurnSkillCommand(transcriptPath); skill != "" {
+				if skill := reader.TurnSkillCommand(); skill != "" {
 					event["skill_name"] = skill
 					event["skill_source"] = skillSourceCommand
 				}
@@ -645,7 +649,7 @@ func sendLLMTrace(event map[string]any, cfg otlp.Config, ts time.Time, dataDir s
 		}
 
 		if _, hasModel := event["model"]; !hasModel {
-			if m := transcript.ReadModel(transcriptPath); m != "" {
+			if m, _ := reader.TurnModel(); m != "" {
 				event["model"] = m
 			}
 		}
@@ -762,13 +766,14 @@ func modelTranscript(event map[string]any, agentID string) string {
 // And a transcript_path pointing at no file at all is not a flush in progress:
 // nothing is coming, and polling it burned the entire budget on every tool call
 // of such a session (measured at 1.6s per call before this check).
-func waitForModel(transcriptPath string) string {
-	if _, err := os.Stat(transcriptPath); err != nil {
-		return ""
-	}
+func waitForModel(transcriptPath, dataDir string) string {
+	reader := transcript.OpenReader(transcriptPath, dataDir)
 	deadline := time.Now().Add(modelWaitBudget)
 	for {
-		model, hasAssistant := transcript.ReadCurrentTurnModel(transcriptPath)
+		if err := reader.Refresh(); err != nil {
+			return ""
+		}
+		model, hasAssistant := reader.TurnModel()
 		if model != "" {
 			return model
 		}
@@ -801,15 +806,14 @@ func rememberModel(dataDir, traceID, actorID, model string) {
 // waitForTurnComplete blocks until the transcript's current turn shows a
 // terminal assistant entry or the budget elapses. It returns immediately once
 // the turn is complete, so the common case adds no measurable latency.
-func waitForTurnComplete(transcriptPath string) {
+func waitForTurnComplete(reader *transcript.Reader) error {
 	deadline := time.Now().Add(turnCompleteWaitBudget)
 	for {
-		complete, err := transcript.TurnComplete(transcriptPath)
-		if err != nil || complete {
-			return
+		if err := reader.Refresh(); err != nil {
+			return err
 		}
-		if time.Now().After(deadline) {
-			return
+		if reader.TurnComplete() || time.Now().After(deadline) {
+			return nil
 		}
 		time.Sleep(turnCompletePollInterval)
 	}
